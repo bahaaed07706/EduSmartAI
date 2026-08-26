@@ -1,6 +1,6 @@
 # schemas.py - Pydantic models للـ API with validation
-from pydantic import BaseModel, field_validator
-from typing import Optional, List, Literal
+from pydantic import BaseModel, Field, field_validator
+from typing import Optional, List, Literal, Any
 from datetime import date, datetime
 
 
@@ -419,3 +419,87 @@ class MaterialCreateMulti(BaseModel):
     title: str
     description: Optional[str] = ""
     files: List[MaterialFileIn] = []
+
+
+# ============ Intervention Schemas (Phase INT-1) ============
+
+class InterventionCreate(BaseModel):
+    student_id: int
+    course_id: int
+    intervention_type: str = Field(
+        ...,
+        description="Type of intervention: academic_support, assignment_extension, mentoring, study_plan, attendance_check, custom",
+    )
+    internal_note: Optional[str] = Field(
+        None,
+        description="Private notes visible ONLY to lecturers and staff.",
+    )
+    student_message: Optional[str] = Field(
+        None,
+        description="Student-facing communication message.",
+    )
+    cutoff_day: Optional[int] = Field(
+        42,
+        description="Cutoff day for capturing early-risk snapshot (14, 28, or 42). Defaults to 42.",
+    )
+
+
+class InterventionUpdate(BaseModel):
+    intervention_type: Optional[str] = None
+    internal_note: Optional[str] = None
+    student_message: Optional[str] = None
+    status: Optional[str] = Field(
+        None,
+        description="Active status: 'open' or 'in_progress'. Closing must use /close endpoint.",
+    )
+
+
+class InterventionClose(BaseModel):
+    outcome: str = Field(..., min_length=1, description="Outcome description upon closing intervention.")
+    internal_note: Optional[str] = None
+    student_message: Optional[str] = None
+
+
+class InterventionStaffResponse(BaseModel):
+    id: int
+    student_id: int
+    student_name: Optional[str] = None
+    student_email: Optional[str] = None
+    course_id: int
+    course_name: Optional[str] = None
+    created_by: int
+    creator_name: Optional[str] = None
+    intervention_type: str
+    internal_note: Optional[str] = None  # Staff-only field
+    student_message: Optional[str] = None
+    status: str
+    opened_at: datetime
+    closed_at: Optional[datetime] = None
+    outcome: Optional[str] = None
+    frozen_risk_score: Optional[float] = None
+    frozen_risk_level: Optional[str] = None
+    frozen_cutoff_day: Optional[int] = None
+    frozen_features_snapshot: Optional[Any] = None
+    frozen_explanation_snapshot: Optional[Any] = None
+    created_at: datetime
+    updated_at: Optional[datetime] = None
+
+    class Config:
+        from_attributes = True
+
+
+class InterventionStudentResponse(BaseModel):
+    id: int
+    course_id: int
+    course_name: Optional[str] = None
+    intervention_type: str
+    student_message: Optional[str] = None
+    status: str
+    opened_at: datetime
+    closed_at: Optional[datetime] = None
+    outcome: Optional[str] = None
+    created_at: datetime
+
+    class Config:
+        from_attributes = True
+        extra = "forbid"

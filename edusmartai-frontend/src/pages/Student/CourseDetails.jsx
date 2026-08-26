@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
-import { BookOpen, TrendingUp, Calendar, ClipboardList, Brain } from "lucide-react";
+import { BookOpen, TrendingUp, Calendar, ClipboardList, Brain, CheckCircle2 } from "lucide-react";
 import studentApi from "../../api/studentApi";
 import predictionApi from "../../api/predictionApi";
+import interventionApi from "../../api/interventionApi";
 import { buildFileUrl } from "../../utils/fileUrl";
 import Card from "../../components/UI/Card";
 import Button from "../../components/UI/Button";
@@ -19,6 +20,7 @@ const CourseDetails = () => {
   const [attendance, setAttendance] = useState(null);
   const [predictions, setPredictions] = useState(null);
   const [earlyRiskPrediction, setEarlyRiskPrediction] = useState(null);
+  const [studentInterventions, setStudentInterventions] = useState([]);
   const [activeTab, setActiveTab] = useState("overview");
   const [loading, setLoading] = useState(true);
 
@@ -34,7 +36,7 @@ const CourseDetails = () => {
       try {
         setLoading(true);
 
-        const [courseRes, gradesRes, assessmentsRes, attendanceRes, predictionsRes, meRes] =
+        const [courseRes, gradesRes, assessmentsRes, attendanceRes, predictionsRes, meRes, intervRes] =
           await Promise.all([
             studentApi.getCourseDetails(courseId),
             studentApi.getCourseGradesSummary(courseId),
@@ -42,6 +44,7 @@ const CourseDetails = () => {
             studentApi.getCourseAttendance(courseId),
             studentApi.getMyFeatures(courseId).catch(() => null),
             studentApi.getMe().catch(() => null),
+            interventionApi.getInterventions({ course_id: courseId }).catch(() => []),
           ]);
 
         setCourse(courseRes);
@@ -49,6 +52,7 @@ const CourseDetails = () => {
         setAssessments(Array.isArray(assessmentsRes) ? assessmentsRes : []);
         setAttendance(attendanceRes || null);
         setPredictions(predictionsRes || null);
+        setStudentInterventions(Array.isArray(intervRes) ? intervRes : []);
 
         if (meRes?.id) {
           try {
@@ -390,6 +394,64 @@ const CourseDetails = () => {
         {/* Early-Risk Temporal Prediction & Signed Feature Explanations (EXP-1) */}
         {earlyRiskPrediction && (
           <EarlyRiskExplanationCard predictionData={earlyRiskPrediction} />
+        )}
+
+        {/* Academic Interventions & Follow-up Actions (Phase INT-1) */}
+        {studentInterventions && studentInterventions.length > 0 && (
+          <Card className="bg-white/90 backdrop-blur-sm shadow-sm border border-slate-100 p-4 space-y-3">
+            <div className="flex items-center gap-2">
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600">
+                <CheckCircle2 className="h-4 w-4" />
+              </div>
+              <div>
+                <h3 className="text-sm font-semibold text-slate-900">
+                  توجيهات ومتابعة التدخل الأكاديمي
+                </h3>
+                <p className="text-[11px] text-slate-500">
+                  توجيهات مخصصة من مدرس المقرر لمساعدتك في تحقيق أهدافك الدراسية
+                </p>
+              </div>
+            </div>
+
+            <div className="space-y-2 pt-1">
+              {studentInterventions.map((item) => (
+                <div key={item.id} className="border border-slate-200 bg-slate-50/50 rounded-xl p-3 text-xs space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <span className="font-semibold text-slate-800">
+                      {item.intervention_type === "academic_support" && "دعم أكاديمي مباشر"}
+                      {item.intervention_type === "assignment_extension" && "تمديد مهلة تسليم واجب"}
+                      {item.intervention_type === "mentoring" && "جلسة إرشاد وتوجيه"}
+                      {item.intervention_type === "study_plan" && "خطة دراسية مخصصة"}
+                      {item.intervention_type === "attendance_check" && "متابعة ومراجعة الحضور"}
+                      {item.intervention_type === "custom" && "إجراء أكاديمي مخصص"}
+                    </span>
+                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                      item.status === "open"
+                        ? "bg-amber-100 text-amber-800"
+                        : item.status === "in_progress"
+                        ? "bg-blue-100 text-blue-800"
+                        : "bg-emerald-100 text-emerald-800"
+                    }`}>
+                      {item.status === "open" ? "مفتوح" : item.status === "in_progress" ? "قيد المتابعة" : "مكتمل"}
+                    </span>
+                  </div>
+
+                  {item.student_message && (
+                    <p className="text-slate-700 bg-white border border-slate-200/60 p-2.5 rounded-lg text-xs">
+                      {item.student_message}
+                    </p>
+                  )}
+
+                  {item.outcome && (
+                    <p className="text-emerald-800 bg-emerald-50/80 p-2 rounded-lg text-[11px]">
+                      <span className="font-semibold">النتيجة: </span>
+                      {item.outcome}
+                    </p>
+                  )}
+                </div>
+              ))}
+            </div>
+          </Card>
         )}
         {/* OULAD Prediction Card */}
         <Card className="bg-white/90 backdrop-blur-sm shadow-sm border border-slate-100">

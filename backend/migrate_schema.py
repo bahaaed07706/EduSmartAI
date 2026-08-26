@@ -68,7 +68,29 @@ def _create_new_tables(cur) -> None:
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP
         )"""
     )
-    print("  new tables ensured: departments, semesters, notifications")
+    cur.execute(
+        """CREATE TABLE IF NOT EXISTS interventions (
+            id INTEGER PRIMARY KEY,
+            student_id INTEGER NOT NULL,
+            course_id INTEGER NOT NULL,
+            created_by INTEGER NOT NULL,
+            intervention_type VARCHAR(50) NOT NULL,
+            internal_note TEXT,
+            student_message TEXT,
+            status VARCHAR(20) NOT NULL DEFAULT 'open',
+            opened_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            closed_at DATETIME,
+            outcome TEXT,
+            frozen_risk_score FLOAT,
+            frozen_risk_level VARCHAR(20),
+            frozen_cutoff_day INTEGER,
+            frozen_features_snapshot TEXT,
+            frozen_explanation_snapshot TEXT,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        )"""
+    )
+    print("  new tables ensured: departments, semesters, notifications, interventions")
 
 
 def _add_columns(cur) -> None:

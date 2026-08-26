@@ -389,3 +389,41 @@ class Submission(Base):
 
     assessment = relationship("Assessment", back_populates="submissions")
 
+
+# ============ Intervention Tracking (Phase INT-1) ============
+
+class Intervention(Base):
+    """
+    جدول التدخلات الأكاديمية المبكرة.
+    يربط التنبؤات المبكرة بالمتابعة الميدانية والتدخلات التعليمية.
+    يحفظ لقطة ثابتة (Immutable Frozen Snapshot) لدرجة المخاطر والأدلة عند الإنشاء.
+    """
+    __tablename__ = "interventions"
+
+    id = Column(Integer, primary_key=True, index=True)
+    student_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    course_id = Column(Integer, ForeignKey("courses.id"), nullable=False, index=True)
+    created_by = Column(Integer, ForeignKey("users.id"), nullable=False)
+
+    intervention_type = Column(String(50), nullable=False)  # academic_support, assignment_extension, mentoring, study_plan, attendance_check, custom
+    internal_note = Column(Text, nullable=True)  # Staff-only private notes / internal reasoning
+    student_message = Column(Text, nullable=True)  # Student-facing shared communication
+    status = Column(String(20), default="open", nullable=False)  # open, in_progress, closed
+    opened_at = Column(DateTime, server_default=func.now(), nullable=False)
+    closed_at = Column(DateTime, nullable=True)
+    outcome = Column(Text, nullable=True)
+
+    # Immutable frozen early-risk prediction & explanation snapshot at time of intervention
+    frozen_risk_score = Column(Float, nullable=True)
+    frozen_risk_level = Column(String(20), nullable=True)
+    frozen_cutoff_day = Column(Integer, nullable=True)
+    frozen_features_snapshot = Column(Text, nullable=True)  # JSON string
+    frozen_explanation_snapshot = Column(Text, nullable=True)  # JSON string
+
+    created_at = Column(DateTime, server_default=func.now())
+    updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
+
+    student = relationship("User", foreign_keys=[student_id])
+    creator = relationship("User", foreign_keys=[created_by])
+    course = relationship("Course")
+

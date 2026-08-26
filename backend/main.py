@@ -10,7 +10,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from config import CORS_ORIGINS
 from database import init_db
-from routes import auth_routes, student_routes, lecturer_routes, admin_routes, admin_crud_routes, prediction_routes, chatbot_routes, file_routes, notification_routes, quiz_routes, assessment_routes, skeleton_routes
+from routes import auth_routes, student_routes, lecturer_routes, admin_routes, admin_crud_routes, prediction_routes, chatbot_routes, file_routes, notification_routes, quiz_routes, assessment_routes, skeleton_routes, intervention_routes
 
 
 @asynccontextmanager
@@ -156,6 +156,7 @@ app.include_router(quiz_routes.student_router, prefix="/api/v1")
 app.include_router(assessment_routes.router, prefix="/api/v1")
 app.include_router(assessment_routes.student_router, prefix="/api/v1")
 app.include_router(skeleton_routes.router, prefix="/api/v1")
+app.include_router(intervention_routes.router, prefix="/api/v1")
 
 
 @app.get("/")

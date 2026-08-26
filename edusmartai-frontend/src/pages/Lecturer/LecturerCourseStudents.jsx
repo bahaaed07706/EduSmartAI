@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import lecturerApi from "../../api/lecturerApi";
 import predictionApi from "../../api/predictionApi";
+import interventionApi from "../../api/interventionApi";
 import Card from "../../components/UI/Card";
 import Button from "../../components/UI/Button";
 import EarlyRiskExplanationCard from "../../components/UI/EarlyRiskExplanationCard";
@@ -20,6 +21,19 @@ const LecturerCourseStudents = () => {
     const [earlyRiskPrediction, setEarlyRiskPrediction] = useState(null);
     const [loadingEarlyRisk, setLoadingEarlyRisk] = useState(false);
     const [earlyRiskCutoff, setEarlyRiskCutoff] = useState(42);
+
+    // Intervention tracking state (Phase INT-1)
+    const [interventions, setInterventions] = useState([]);
+    const [loadingInterventions, setLoadingInterventions] = useState(false);
+    const [showNewInterventionForm, setShowNewInterventionForm] = useState(false);
+    const [interventionForm, setInterventionForm] = useState({
+        intervention_type: "academic_support",
+        internal_note: "",
+        student_message: "",
+    });
+    const [submittingIntervention, setSubmittingIntervention] = useState(false);
+    const [closingId, setClosingId] = useState(null);
+    const [closeOutcome, setCloseOutcome] = useState("");
 
     // Full feature input form combining OULAD + AXI
     const [fullFeatures, setFullFeatures] = useState({
@@ -72,15 +86,37 @@ const LecturerCourseStudents = () => {
         }
     }, [courseId]);
 
+    const loadInterventions = useCallback(async (studentId) => {
+        if (!studentId || !courseId) return;
+        try {
+            setLoadingInterventions(true);
+            const data = await interventionApi.getInterventions({
+                course_id: courseId,
+                student_id: studentId,
+            });
+            setInterventions(Array.isArray(data) ? data : []);
+        } catch (e) {
+            console.error("Failed to load interventions", e);
+            setInterventions([]);
+        } finally {
+            setLoadingInterventions(false);
+        }
+    }, [courseId]);
+
     const handleSelectStudent = (student) => {
         setSelectedStudent(student);
         setEditMode(false);
         setMessage("");
         setPredictionResult(null);
         setEarlyRiskPrediction(null);
+        setShowNewInterventionForm(false);
+        setClosingId(null);
 
         // Fetch early risk prediction with explainability (EXP-1)
         loadEarlyRisk(student.id, earlyRiskCutoff);
+
+        // Fetch active/past interventions (INT-1)
+        loadInterventions(student.id);
 
         // Pre-fill form with existing data
         setFullFeatures({
@@ -101,6 +137,53 @@ const LecturerCourseStudents = () => {
             absence_days: student.behavior?.absence_days || "Under-7",
             parent_satisfaction: student.behavior?.parent_satisfaction || "Good",
         });
+    };
+
+    const handleCreateIntervention = async (e) => {
+        e.preventDefault();
+        if (!selectedStudent || !courseId) return;
+        try {
+            setSubmittingIntervention(true);
+            const payload = {
+                student_id: selectedStudent.id,
+                course_id: parseInt(courseId, 10),
+                intervention_type: interventionForm.intervention_type,
+                internal_note: interventionForm.internal_note || null,
+                student_message: interventionForm.student_message || null,
+                cutoff_day: earlyRiskCutoff,
+            };
+
+            await interventionApi.createIntervention(payload);
+            setInterventionForm({
+                intervention_type: "academic_support",
+                internal_note: "",
+                student_message: "",
+            });
+            setShowNewInterventionForm(false);
+            setMessage("✅ تم فتح التدخل الأكاديمي بنجاح وحفظ لقطة الأدلة الثابتة.");
+            loadInterventions(selectedStudent.id);
+        } catch (err) {
+            console.error("Failed to create intervention", err);
+            setMessage("❌ فشل في إنشاء التدخل الأكاديمي.");
+        } finally {
+            setSubmittingIntervention(false);
+        }
+    };
+
+    const handleCloseIntervention = async (interventionId) => {
+        if (!closeOutcome.trim()) return;
+        try {
+            await interventionApi.closeIntervention(interventionId, {
+                outcome: closeOutcome.trim(),
+            });
+            setClosingId(null);
+            setCloseOutcome("");
+            setMessage("✅ تم إغلاق التدخل وتوثيق النتيجة بنجاح.");
+            loadInterventions(selectedStudent.id);
+        } catch (err) {
+            console.error("Failed to close intervention", err);
+            setMessage("❌ فشل في إغلاق التدخل.");
+        }
     };
 
     const handleSaveAndPredict = async () => {
@@ -496,6 +579,191 @@ const LecturerCourseStudents = () => {
                                 ) : earlyRiskPrediction ? (
                                     <EarlyRiskExplanationCard predictionData={earlyRiskPrediction} />
                                 ) : null}
+                            </div>
+
+                            {/* Academic Interventions & Action Tracking (Phase INT-1) */}
+                            <div className="space-y-3 pt-2 border-t border-slate-100">
+                                <div className="flex items-center justify-between">
+                                    <h4 className="text-sm font-semibold text-slate-800 flex items-center gap-2">
+                                        <span>📋</span>
+                                        <span>إجراءات التدخل والمتابعة الأكاديمية</span>
+                                    </h4>
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowNewInterventionForm(!showNewInterventionForm)}
+                                        className="px-3 py-1.5 text-xs font-semibold text-white bg-primary hover:bg-primary/90 rounded-lg transition-colors shadow-sm"
+                                    >
+                                        {showNewInterventionForm ? "إلغاء النموذج" : "➕ فتح تدخل جديد"}
+                                    </button>
+                                </div>
+
+                                {/* Create Intervention Form */}
+                                {showNewInterventionForm && (
+                                    <form onSubmit={handleCreateIntervention} className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3">
+                                        <h5 className="text-xs font-bold text-slate-800">إنشاء إجراء تدخل جديد للطالب</h5>
+                                        <div>
+                                            <label className="block text-xs font-medium text-slate-700 mb-1">نوع التدخل الأكاديمي</label>
+                                            <select
+                                                value={interventionForm.intervention_type}
+                                                onChange={(e) => setInterventionForm({ ...interventionForm, intervention_type: e.target.value })}
+                                                className="w-full text-xs rounded-lg border border-slate-300 p-2 focus:ring-1 focus:ring-primary"
+                                            >
+                                                <option value="academic_support">دعم أكاديمي مباشر (Academic Support)</option>
+                                                <option value="assignment_extension">تمديد مهلة تسليم واجب (Assignment Extension)</option>
+                                                <option value="mentoring">جلسة إرشاد وتوجيه (Mentoring)</option>
+                                                <option value="study_plan">خطة دراسية مخصصة (Custom Study Plan)</option>
+                                                <option value="attendance_check">متابعة ومراجعة الحضور (Attendance Review)</option>
+                                                <option value="custom">إجراء أكاديمي مخصص (Custom Action)</option>
+                                            </select>
+                                        </div>
+
+                                        <div>
+                                            <label className="block text-xs font-medium text-slate-700 mb-1">رسالة الطالب (مرئية للطالب)</label>
+                                            <textarea
+                                                rows="2"
+                                                value={interventionForm.student_message}
+                                                onChange={(e) => setInterventionForm({ ...interventionForm, student_message: e.target.value })}
+                                                placeholder="اكتب التوجيه أو التوصية الأكاديمية الموجهة للطالب..."
+                                                className="w-full text-xs rounded-lg border border-slate-300 p-2 focus:ring-1 focus:ring-primary"
+                                            />
+                                        </div>
+
+                                        <div>
+                                            <label className="block text-xs font-medium text-slate-700 mb-1">ملاحظة الكادر التدريسي (سرية - خاصة بالمعلم)</label>
+                                            <textarea
+                                                rows="2"
+                                                value={interventionForm.internal_note}
+                                                onChange={(e) => setInterventionForm({ ...interventionForm, internal_note: e.target.value })}
+                                                placeholder="ملاحظات سرية حول مستوى الطالب وأسباب التدخل..."
+                                                className="w-full text-xs rounded-lg border border-slate-300 p-2 focus:ring-1 focus:ring-primary"
+                                            />
+                                        </div>
+
+                                        <div className="flex justify-end gap-2 pt-1">
+                                            <button
+                                                type="button"
+                                                onClick={() => setShowNewInterventionForm(false)}
+                                                className="px-3 py-1.5 text-xs text-slate-600 hover:text-slate-900"
+                                            >
+                                                إلغاء
+                                            </button>
+                                            <button
+                                                type="submit"
+                                                disabled={submittingIntervention}
+                                                className="px-4 py-1.5 text-xs font-semibold text-white bg-primary hover:bg-primary/90 rounded-lg disabled:opacity-50"
+                                            >
+                                                {submittingIntervention ? "جاري الحفظ..." : "حفظ وفتح التدخل"}
+                                            </button>
+                                        </div>
+                                    </form>
+                                )}
+
+                                {/* Interventions List */}
+                                {loadingInterventions ? (
+                                    <div className="text-center py-4 text-xs text-slate-500">⏳ جاري تحميل سجل التدخلات...</div>
+                                ) : interventions.length > 0 ? (
+                                    <div className="space-y-2">
+                                        {interventions.map((item) => (
+                                            <div key={item.id} className="border border-slate-200 bg-white rounded-xl p-3 text-xs space-y-2">
+                                                <div className="flex items-center justify-between">
+                                                    <span className="font-semibold text-slate-800">
+                                                        {item.intervention_type === "academic_support" && "دعم أكاديمي مباشر"}
+                                                        {item.intervention_type === "assignment_extension" && "تمديد مهلة تسليم واجب"}
+                                                        {item.intervention_type === "mentoring" && "جلسة إرشاد وتوجيه"}
+                                                        {item.intervention_type === "study_plan" && "خطة دراسية مخصصة"}
+                                                        {item.intervention_type === "attendance_check" && "متابعة ومراجعة الحضور"}
+                                                        {item.intervention_type === "custom" && "إجراء أكاديمي مخصص"}
+                                                    </span>
+                                                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                                        item.status === "open"
+                                                            ? "bg-amber-100 text-amber-800"
+                                                            : item.status === "in_progress"
+                                                            ? "bg-blue-100 text-blue-800"
+                                                            : "bg-emerald-100 text-emerald-800"
+                                                    }`}>
+                                                        {item.status === "open" ? "مفتوح" : item.status === "in_progress" ? "قيد المتابعة" : "مغلق ومكتمل"}
+                                                    </span>
+                                                </div>
+
+                                                {item.student_message && (
+                                                    <p className="text-slate-600 bg-slate-50 p-2 rounded-lg text-[11px]">
+                                                        <span className="font-semibold text-slate-700">رسالة الطالب: </span>
+                                                        {item.student_message}
+                                                    </p>
+                                                )}
+
+                                                {item.internal_note && (
+                                                    <p className="text-slate-600 bg-amber-50/60 border border-amber-100 p-2 rounded-lg text-[11px]">
+                                                        <span className="font-semibold text-amber-800">ملاحظة المعلم (خاصة): </span>
+                                                        {item.internal_note}
+                                                    </p>
+                                                )}
+
+                                                {item.outcome && (
+                                                    <p className="text-emerald-700 bg-emerald-50 p-2 rounded-lg text-[11px]">
+                                                        <span className="font-semibold">النتيجة والتوثيق: </span>
+                                                        {item.outcome}
+                                                    </p>
+                                                )}
+
+                                                {item.frozen_risk_score !== null && (
+                                                    <div className="text-[10px] text-slate-500 flex gap-3">
+                                                        <span>درجة المخاطر المحفوظة: {((item.frozen_risk_score || 0) * 100).toFixed(1)}%</span>
+                                                        {item.frozen_cutoff_day && <span>يوم التقييم: T={item.frozen_cutoff_day}</span>}
+                                                    </div>
+                                                )}
+
+                                                {/* Close Action */}
+                                                {item.status !== "closed" && (
+                                                    <div className="pt-1">
+                                                        {closingId === item.id ? (
+                                                            <div className="space-y-2 bg-slate-50 p-2 rounded-lg">
+                                                                <input
+                                                                    type="text"
+                                                                    value={closeOutcome}
+                                                                    onChange={(e) => setCloseOutcome(e.target.value)}
+                                                                    placeholder="اكتب نتيجة التدخل لإغلاق السجل..."
+                                                                    className="w-full text-xs rounded border border-slate-300 p-1.5"
+                                                                />
+                                                                <div className="flex justify-end gap-1">
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => setClosingId(null)}
+                                                                        className="px-2 py-1 text-[11px] text-slate-600"
+                                                                    >
+                                                                        إلغاء
+                                                                    </button>
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => handleCloseIntervention(item.id)}
+                                                                        className="px-3 py-1 text-[11px] font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded"
+                                                                    >
+                                                                        تأكيد الإغلاق
+                                                                    </button>
+                                                                </div>
+                                                            </div>
+                                                        ) : (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => {
+                                                                    setClosingId(item.id);
+                                                                    setCloseOutcome("");
+                                                                }}
+                                                                className="text-[11px] font-semibold text-primary hover:underline"
+                                                            >
+                                                                إغلاق وتوثيق النتيجة...
+                                                            </button>
+                                                        )}
+                                                    </div>
+                                                )}
+                                            </div>
+                                        ))}
+                                    </div>
+                                ) : (
+                                    <div className="text-center py-3 text-xs text-slate-500 border border-dashed border-slate-200 rounded-xl">
+                                        لا توجد تدخلات مسجلة لهذا الطالب بعد.
+                                    </div>
+                                )}
                             </div>
 
                             {/* Message */}
