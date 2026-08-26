@@ -14,6 +14,7 @@ from auth import get_current_user, get_lecturer
 from config import AXI_MODEL_PATH, AXI_SCALER_PATH, MODELS_DIR, OULAD_MODEL_PATH, OULAD_SCALER_PATH
 from database import get_db
 from ml.early_risk_features import CUTOFFS, build_features_for_student_db
+from ml.tree_explainer import explain_prediction
 import models
 import schemas
 
@@ -84,14 +85,16 @@ def get_early_risk_prediction(
     student_id: int,
     course_id: Optional[int] = Query(None, description="Course ID to predict risk for"),
     cutoff: int = Query(42, description="Censored study-day cutoff (14, 28, or 42)"),
+    top_k: int = Query(5, ge=1, le=20, description="Top-K signed feature contributions"),
     current_user: models.User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     """
-    Authorized Temporal Early-Risk Prediction (ML-1 / ML-2).
+    Authorized Temporal Early-Risk Prediction & Explanation (ML-1 / ML-2 / EXP-1).
 
     Predicts academic risk using strictly censored features observable on or before cutoff T.
     Enforces student/lecturer ownership and enrollment checks.
+    Decomposes the Random Forest prediction into deterministic per-feature signed contributions.
     Explicitly flags insufficient evidence when no assessments were due before cutoff T.
     """
     if cutoff not in CUTOFFS:
@@ -199,12 +202,12 @@ def get_early_risk_prediction(
 
     has_assessment_opp = metadata["has_assessment_opportunity"]
 
-    # 6. Evidence Sufficiency Gate:
-    # Insufficient evidence is determined strictly from the actual observable feature state
-    # (whether any assessments were due on or before cutoff T), not arbitrarily by cutoff number.
+    # 6. Evidence Sufficiency Gate & EXP-1 Decision-Path Explanation
     if not has_assessment_opp:
         has_sufficient_evidence = False
         evidence_status = "insufficient_evidence"
+        explanation_available = False
+        explanation = None
         note = (
             f"No graded assessments were due on or before day {cutoff}. "
             "Risk prediction is based on registration demographics only with no observable coursework."
@@ -212,7 +215,19 @@ def get_early_risk_prediction(
     else:
         has_sufficient_evidence = True
         evidence_status = "sufficient"
+        explanation_available = True
         note = f"Temporal early-risk prediction based on observable deliverables on or before day {cutoff}."
+        try:
+            explanation = explain_prediction(
+                pipeline=pipeline,
+                feature_names=feature_names,
+                df_sample=df_features,
+                top_k=top_k,
+            )
+        except Exception as e:
+            explanation_available = False
+            explanation = None
+            note = f"{note} (Explanation generation error: {str(e)})"
 
     if risk_probability >= 0.7:
         risk_level = "High"
@@ -231,6 +246,8 @@ def get_early_risk_prediction(
         "has_assessment_opportunity": has_assessment_opp,
         "has_sufficient_evidence": has_sufficient_evidence,
         "evidence_status": evidence_status,
+        "explanation_available": explanation_available,
+        "explanation": explanation,
         "features_used": {k: (None if pd.isna(v) else v) for k, v in df_features.iloc[0].to_dict().items()},
         "model_version": f"early_risk_T{cutoff}_v1",
         "is_legacy": False,

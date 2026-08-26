@@ -2,10 +2,12 @@ import React, { useEffect, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { BookOpen, TrendingUp, Calendar, ClipboardList, Brain } from "lucide-react";
 import studentApi from "../../api/studentApi";
+import predictionApi from "../../api/predictionApi";
 import { buildFileUrl } from "../../utils/fileUrl";
 import Card from "../../components/UI/Card";
 import Button from "../../components/UI/Button";
 import FileUploadInput from "../../components/UI/FileUploadInput";
+import EarlyRiskExplanationCard from "../../components/UI/EarlyRiskExplanationCard";
 
 const CourseDetails = () => {
   const { courseId } = useParams();
@@ -16,6 +18,7 @@ const CourseDetails = () => {
   const [assessments, setAssessments] = useState([]);
   const [attendance, setAttendance] = useState(null);
   const [predictions, setPredictions] = useState(null);
+  const [earlyRiskPrediction, setEarlyRiskPrediction] = useState(null);
   const [activeTab, setActiveTab] = useState("overview");
   const [loading, setLoading] = useState(true);
 
@@ -31,13 +34,14 @@ const CourseDetails = () => {
       try {
         setLoading(true);
 
-        const [courseRes, gradesRes, assessmentsRes, attendanceRes, predictionsRes] =
+        const [courseRes, gradesRes, assessmentsRes, attendanceRes, predictionsRes, meRes] =
           await Promise.all([
             studentApi.getCourseDetails(courseId),
             studentApi.getCourseGradesSummary(courseId),
             studentApi.getCourseAssessments(courseId),
             studentApi.getCourseAttendance(courseId),
             studentApi.getMyFeatures(courseId).catch(() => null),
+            studentApi.getMe().catch(() => null),
           ]);
 
         setCourse(courseRes);
@@ -45,6 +49,15 @@ const CourseDetails = () => {
         setAssessments(Array.isArray(assessmentsRes) ? assessmentsRes : []);
         setAttendance(attendanceRes || null);
         setPredictions(predictionsRes || null);
+
+        if (meRes?.id) {
+          try {
+            const riskRes = await predictionApi.getEarlyRiskPrediction(meRes.id, courseId, 42, 5);
+            setEarlyRiskPrediction(riskRes);
+          } catch (e) {
+            console.error("Failed to load early risk prediction", e);
+          }
+        }
       } catch (err) {
         console.error("Failed to load course details", err);
       } finally {
@@ -347,7 +360,7 @@ const CourseDetails = () => {
   };
 
   const renderPredictions = () => {
-    if (!predictions) {
+    if (!predictions && !earlyRiskPrediction) {
       return (
         <Card className="bg-white/90 backdrop-blur-sm shadow-sm border border-slate-100">
           <div className="flex items-center gap-2 mb-2">
@@ -367,13 +380,17 @@ const CourseDetails = () => {
       );
     }
 
-    const oulad = predictions.oulad_prediction || {};
-    const axi = predictions.axi_prediction || {};
-    const features = predictions.features || {};
-    const behavior = predictions.behavior || {};
+    const oulad = predictions?.oulad_prediction || {};
+    const axi = predictions?.axi_prediction || {};
+    const features = predictions?.features || {};
+    const behavior = predictions?.behavior || {};
 
     return (
       <div className="space-y-4">
+        {/* Early-Risk Temporal Prediction & Signed Feature Explanations (EXP-1) */}
+        {earlyRiskPrediction && (
+          <EarlyRiskExplanationCard predictionData={earlyRiskPrediction} />
+        )}
         {/* OULAD Prediction Card */}
         <Card className="bg-white/90 backdrop-blur-sm shadow-sm border border-slate-100">
           <div className="flex items-center gap-2 mb-4">

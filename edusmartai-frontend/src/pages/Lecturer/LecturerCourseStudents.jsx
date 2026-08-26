@@ -1,11 +1,10 @@
-// src/pages/Lecturer/LecturerCourseStudents.jsx
-// صفحة عرض الطلاب مع تنبؤات الذكاء الاصطناعي وإدخال الخصائص الكاملة (OULAD + AXI)
 import React, { useCallback, useEffect, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import lecturerApi from "../../api/lecturerApi";
 import predictionApi from "../../api/predictionApi";
 import Card from "../../components/UI/Card";
 import Button from "../../components/UI/Button";
+import EarlyRiskExplanationCard from "../../components/UI/EarlyRiskExplanationCard";
 
 const LecturerCourseStudents = () => {
     const { courseId } = useParams();
@@ -18,6 +17,9 @@ const LecturerCourseStudents = () => {
     const [saving, setSaving] = useState(false);
     const [message, setMessage] = useState("");
     const [predictionResult, setPredictionResult] = useState(null);
+    const [earlyRiskPrediction, setEarlyRiskPrediction] = useState(null);
+    const [loadingEarlyRisk, setLoadingEarlyRisk] = useState(false);
+    const [earlyRiskCutoff, setEarlyRiskCutoff] = useState(42);
 
     // Full feature input form combining OULAD + AXI
     const [fullFeatures, setFullFeatures] = useState({
@@ -56,11 +58,29 @@ const LecturerCourseStudents = () => {
         loadStudents();
     }, [loadStudents]);
 
+    const loadEarlyRisk = useCallback(async (studentId, cutoff = 42) => {
+        if (!studentId || !courseId) return;
+        try {
+            setLoadingEarlyRisk(true);
+            const res = await predictionApi.getEarlyRiskPrediction(studentId, courseId, cutoff, 5);
+            setEarlyRiskPrediction(res);
+        } catch (e) {
+            console.error("Failed to load early risk prediction", e);
+            setEarlyRiskPrediction(null);
+        } finally {
+            setLoadingEarlyRisk(false);
+        }
+    }, [courseId]);
+
     const handleSelectStudent = (student) => {
         setSelectedStudent(student);
         setEditMode(false);
         setMessage("");
         setPredictionResult(null);
+        setEarlyRiskPrediction(null);
+
+        // Fetch early risk prediction with explainability (EXP-1)
+        loadEarlyRisk(student.id, earlyRiskCutoff);
 
         // Pre-fill form with existing data
         setFullFeatures({
@@ -440,6 +460,43 @@ const LecturerCourseStudents = () => {
                                     </div>
                                 </div>
                             )}
+
+                            {/* Early-Risk Temporal Prediction & Decision-Path Explanations (EXP-1) */}
+                            <div className="space-y-3">
+                                <div className="flex items-center justify-between">
+                                    <h4 className="text-sm font-semibold text-slate-800 flex items-center gap-2">
+                                        <span>🛡️</span>
+                                        <span>التنبؤ بالمخاطر المبكرة وتفسير النموذج</span>
+                                    </h4>
+                                    <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-lg">
+                                        {[14, 28, 42].map((day) => (
+                                            <button
+                                                key={day}
+                                                type="button"
+                                                onClick={() => {
+                                                    setEarlyRiskCutoff(day);
+                                                    loadEarlyRisk(selectedStudent.id, day);
+                                                }}
+                                                className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-colors ${
+                                                    earlyRiskCutoff === day
+                                                        ? "bg-white text-primary shadow-sm"
+                                                        : "text-slate-600 hover:text-slate-900"
+                                                }`}
+                                            >
+                                                T={day}
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
+
+                                {loadingEarlyRisk ? (
+                                    <div className="rounded-xl border border-slate-200 bg-slate-50 p-6 text-center text-xs text-slate-500">
+                                        ⏳ جاري حساب التنبؤ بالمخاطر وتفسيرات المسار الشجري...
+                                    </div>
+                                ) : earlyRiskPrediction ? (
+                                    <EarlyRiskExplanationCard predictionData={earlyRiskPrediction} />
+                                ) : null}
+                            </div>
 
                             {/* Message */}
                             {message && (
