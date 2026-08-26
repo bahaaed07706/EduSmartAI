@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import or_
 from database import get_db
 from auth import get_admin, hash_password
+from utils.audit import audit_log_event
 import models
 import schemas
 
@@ -277,6 +278,15 @@ def delete_student(user_id: int, current_user: models.User = Depends(get_admin),
     # SOFT delete: never remove grades/attendance/features/enrollments/VLE.
     u.is_active = 0
     db.commit()
+    audit_log_event(
+        event_type="ADMIN_MUTATION",
+        user_id=current_user.id,
+        role=current_user.role,
+        resource="student",
+        action="deactivate",
+        status="success",
+        details={"target_student_id": u.id},
+    )
     return {"message": "Student deactivated", "id": u.id, "is_active": False}
 
 
@@ -336,6 +346,15 @@ def delete_course_full(course_id: int, current_user: models.User = Depends(get_a
         raise HTTPException(status_code=404, detail="Course not found")
     c.is_archived = 1
     db.commit()
+    audit_log_event(
+        event_type="ADMIN_MUTATION",
+        user_id=current_user.id,
+        role=current_user.role,
+        resource="course",
+        action="archive",
+        status="success",
+        details={"target_course_id": c.id},
+    )
     return {"message": "Course archived", "id": c.id, "is_archived": True}
 
 
@@ -400,4 +419,13 @@ def remove_course_enrollment(course_id: int, enrollment_id: int, current_user: m
     # SOFT withdraw: keep the row (and any final_grade) for historical integrity.
     e.status = "withdrawn"
     db.commit()
+    audit_log_event(
+        event_type="ADMIN_MUTATION",
+        user_id=current_user.id,
+        role=current_user.role,
+        resource="enrollment",
+        action="withdraw",
+        status="success",
+        details={"target_enrollment_id": e.id, "course_id": course_id},
+    )
     return {"message": "Enrollment withdrawn"}

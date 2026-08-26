@@ -427,3 +427,21 @@ class Intervention(Base):
     creator = relationship("User", foreign_keys=[created_by])
     course = relationship("Course")
 
+
+# ============ Token Revocation & Blacklist (Phase SEC-1) ============
+
+class RevokedToken(Base):
+    """
+    جدول الرموز الملغاة (Durable Token Revocation / Blacklist).
+    يحفظ المعرف الفريد (jti) للـ JWT وتاريخ انتهاء الصلاحية لإبطال الجلسة على الخادم
+    عبر جميع العمليات ومثيلات الخادم والـ DB sessions بشكل دائم دون تخزين الـ JWT الخام.
+    """
+    __tablename__ = "revoked_tokens"
+
+    id = Column(Integer, primary_key=True, index=True)
+    jti = Column(String(64), unique=True, index=True, nullable=False)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=True, index=True)
+    expires_at = Column(DateTime, nullable=False, index=True)
+    revoked_at = Column(DateTime, server_default=func.now(), nullable=False)
+
+

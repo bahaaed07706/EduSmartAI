@@ -90,7 +90,16 @@ def _create_new_tables(cur) -> None:
             updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
         )"""
     )
-    print("  new tables ensured: departments, semesters, notifications, interventions")
+    cur.execute(
+        """CREATE TABLE IF NOT EXISTS revoked_tokens (
+            id INTEGER PRIMARY KEY,
+            jti VARCHAR(64) UNIQUE NOT NULL,
+            user_id INTEGER,
+            expires_at DATETIME NOT NULL,
+            revoked_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        )"""
+    )
+    print("  new tables ensured: departments, semesters, notifications, interventions, revoked_tokens")
 
 
 def _add_columns(cur) -> None:

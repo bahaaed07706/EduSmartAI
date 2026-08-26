@@ -15,6 +15,7 @@ from config import AXI_MODEL_PATH, AXI_SCALER_PATH, MODELS_DIR, OULAD_MODEL_PATH
 from database import get_db
 from ml.early_risk_features import CUTOFFS, build_features_for_student_db
 from ml.tree_explainer import explain_prediction
+from utils.audit import audit_log_event
 import models
 import schemas
 
@@ -235,6 +236,22 @@ def get_early_risk_prediction(
         risk_level = "Medium"
     else:
         risk_level = "Low"
+
+    audit_log_event(
+        event_type="PREDICTION_ACCESS",
+        user_id=current_user.id,
+        role=current_user.role,
+        resource="early_risk",
+        action="predict",
+        status="success",
+        details={
+            "student_id": student_id,
+            "course_id": resolved_course_id,
+            "cutoff_day": cutoff,
+            "is_at_risk": bool(prediction == 1),
+            "risk_level": risk_level,
+        },
+    )
 
     return {
         "student_id": student_id,

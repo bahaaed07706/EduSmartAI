@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 
 from auth import get_current_user
 from database import get_db
+from utils.audit import audit_log_event
 import models
 import schemas
 
@@ -249,6 +250,22 @@ def create_intervention(
     db.commit()
     db.refresh(new_intervention)
 
+    audit_log_event(
+        event_type="INTERVENTION_CREATE",
+        user_id=current_user.id,
+        role=current_user.role,
+        resource="intervention",
+        action="create",
+        status="success",
+        details={
+            "intervention_id": new_intervention.id,
+            "student_id": payload.student_id,
+            "course_id": payload.course_id,
+            "intervention_type": payload.intervention_type,
+            "frozen_risk_level": frozen_risk_level,
+        },
+    )
+
     return _serialize_staff_intervention(new_intervention, db)
 
 
@@ -413,6 +430,22 @@ def update_intervention(
     db.commit()
     db.refresh(intervention)
 
+    audit_log_event(
+        event_type="INTERVENTION_UPDATE",
+        user_id=current_user.id,
+        role=current_user.role,
+        resource="intervention",
+        action="update",
+        status="success",
+        details={
+            "intervention_id": intervention.id,
+            "student_id": intervention.student_id,
+            "course_id": intervention.course_id,
+            "status": intervention.status,
+            "intervention_type": intervention.intervention_type,
+        },
+    )
+
     return _serialize_staff_intervention(intervention, db)
 
 
@@ -463,6 +496,21 @@ def close_intervention(
     intervention.updated_at = datetime.utcnow()
     db.commit()
     db.refresh(intervention)
+
+    audit_log_event(
+        event_type="INTERVENTION_CLOSE",
+        user_id=current_user.id,
+        role=current_user.role,
+        resource="intervention",
+        action="close",
+        status="success",
+        details={
+            "intervention_id": intervention.id,
+            "student_id": intervention.student_id,
+            "course_id": intervention.course_id,
+            "outcome": payload.outcome.strip(),
+        },
+    )
 
     return _serialize_staff_intervention(intervention, db)
 
