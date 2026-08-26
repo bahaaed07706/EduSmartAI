@@ -42,12 +42,15 @@ const EarlyRiskExplanationCard = ({ predictionData }) => {
     );
 
     return (
-        <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm space-y-4 text-slate-800">
+        <section
+            aria-label={isEn ? "Early Academic Risk Prediction" : "تنبؤ المخاطر الأكاديمية المبكرة"}
+            className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm space-y-4 text-slate-800"
+        >
             {/* Header: Early Risk Status */}
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
                 <div>
                     <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
-                        <span>🛡️</span>
+                        <span aria-hidden="true">🛡️</span>
                         <span>{isEn ? "Early Academic Risk Prediction" : "تنبؤ المخاطر الأكاديمية المبكرة"}</span>
                         <span className="text-xs font-medium text-slate-500 font-mono">(Cutoff Day T={cutoff_day})</span>
                     </h3>
@@ -57,18 +60,24 @@ const EarlyRiskExplanationCard = ({ predictionData }) => {
                 </div>
                 <div className="flex items-center gap-2">
                     <span className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold border ${badgeColor}`}>
-                        {is_at_risk ? (isEn ? "⚠️ At-Risk" : "⚠️ معرض للمخاطر") : (isEn ? "✅ Normal" : "✅ في المسار السليم")} • {riskPercent}%
+                        <span aria-hidden="true">{is_at_risk ? "⚠️" : "✅"}</span>
+                        <span>{is_at_risk ? (isEn ? "At-Risk" : "معرض للمخاطر") : (isEn ? "Normal" : "في المسار السليم")}</span>
+                        <span aria-hidden="true">•</span>
+                        <span>{riskPercent}%</span>
                     </span>
                 </div>
             </div>
 
             {/* Note & Evidence Status Banner */}
             {note && (
-                <div className={`p-3 rounded-lg text-xs leading-relaxed ${
-                    has_sufficient_evidence
-                        ? "bg-slate-50 text-slate-700 border border-slate-200"
-                        : "bg-amber-50 text-amber-800 border border-amber-200"
-                }`}>
+                <div
+                    role={has_sufficient_evidence ? "status" : "alert"}
+                    className={`p-3 rounded-lg text-xs leading-relaxed ${
+                        has_sufficient_evidence
+                            ? "bg-slate-50 text-slate-700 border border-slate-200"
+                            : "bg-amber-50 text-amber-800 border border-amber-200"
+                    }`}
+                >
                     <p className="font-semibold">
                         {has_sufficient_evidence
                             ? (isEn ? "📋 Evidence Status:" : "📋 حالة الأدلة:")
@@ -78,7 +87,7 @@ const EarlyRiskExplanationCard = ({ predictionData }) => {
                 </div>
             )}
 
-            {/* Feature Contributions Section: Rendered ONLY when sufficient evidence and explanation are present */}
+            {/* Feature Contributions Section */}
             {has_sufficient_evidence === true && explanation_available === true && explanation != null && topContributions.length > 0 ? (
                 <div className="space-y-3">
                     <div className="flex items-center justify-between text-xs text-slate-600">
@@ -104,11 +113,24 @@ const EarlyRiskExplanationCard = ({ predictionData }) => {
                                 : (item.feature_label_ar || item.feature_label);
                             const subLabel = isEn ? item.feature_name : item.feature_label;
 
+                            const itemAria = `${label}: ${
+                                increasesRisk
+                                    ? (isEn ? `Increases risk by ${contribPercent}%` : `يزيد المخاطر بنسبة ${contribPercent}%`)
+                                    : (isEn ? `Reduces risk by ${contribPercent}%` : `يقلل المخاطر بنسبة ${contribPercent}%`)
+                            }`;
+
                             return (
-                                <div key={idx} className="p-2.5 rounded-lg border border-slate-100 bg-slate-50/70 hover:bg-slate-50 transition-colors">
+                                <div
+                                    key={idx}
+                                    aria-label={itemAria}
+                                    className="p-2.5 rounded-lg border border-slate-100 bg-slate-50/70 hover:bg-slate-50 transition-colors"
+                                >
                                     <div className="flex items-center justify-between text-xs mb-1.5">
                                         <div className="flex items-center gap-1.5">
-                                            <span className={`inline-block w-2 h-2 rounded-full ${increasesRisk ? "bg-rose-500" : "bg-emerald-500"}`} />
+                                            <span
+                                                aria-hidden="true"
+                                                className={`inline-block w-2 h-2 rounded-full ${increasesRisk ? "bg-rose-500" : "bg-emerald-500"}`}
+                                            />
                                             <span className="font-bold text-slate-800">{label}</span>
                                             {subLabel && subLabel !== label && (
                                                 <span className="text-[10px] text-slate-500 font-mono">({subLabel})</span>
@@ -127,7 +149,14 @@ const EarlyRiskExplanationCard = ({ predictionData }) => {
                                     </div>
 
                                     {/* Native Visual Bar */}
-                                    <div className="w-full bg-slate-200 rounded-full h-2 overflow-hidden flex">
+                                    <div
+                                        role="progressbar"
+                                        aria-valuenow={Math.round(barWidth)}
+                                        aria-valuemin={0}
+                                        aria-valuemax={100}
+                                        aria-label={itemAria}
+                                        className="w-full bg-slate-200 rounded-full h-2 overflow-hidden flex"
+                                    >
                                         <div
                                             className={`h-full rounded-full transition-all ${
                                                 increasesRisk
@@ -144,14 +173,14 @@ const EarlyRiskExplanationCard = ({ predictionData }) => {
 
                     <div className="flex items-center justify-between text-[11px] text-slate-400 pt-1 border-t border-slate-100">
                         <span className="flex items-center gap-1">
-                            <span className="inline-block w-2 h-2 rounded-full bg-rose-500" /> {isEn ? "Increases risk" : "يزيد المخاطر"}
-                            <span className="inline-block w-2 h-2 rounded-full bg-emerald-500 ms-2" /> {isEn ? "Decreases risk" : "يقلل المخاطر"}
+                            <span aria-hidden="true" className="inline-block w-2 h-2 rounded-full bg-rose-500" /> {isEn ? "Increases risk (+)" : "يزيد المخاطر (+)"}
+                            <span aria-hidden="true" className="inline-block w-2 h-2 rounded-full bg-emerald-500 ms-2" /> {isEn ? "Decreases risk (-)" : "يقلل المخاطر (-)"}
                         </span>
                         <span className="font-mono text-[10px]">Deterministic Tree Path Decomposition</span>
                     </div>
                 </div>
             ) : null}
-        </div>
+        </section>
     );
 };
 

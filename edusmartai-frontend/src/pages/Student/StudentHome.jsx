@@ -352,10 +352,11 @@ const StudentHome = () => {
         {/* Semester Selector */}
         {semesters.length > 0 && (
           <div className="flex items-center gap-2">
-            <label className="text-xs font-medium text-slate-600">
+            <label htmlFor="student-semester-select" className="text-xs font-medium text-slate-600">
               {t("courses.courseDetails")}:
             </label>
             <select
+              id="student-semester-select"
               value={selectedSemesterId || ""}
               onChange={handleSemesterChange}
               className="text-xs rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-medium text-slate-700 shadow-sm focus:outline-none focus:ring-2 focus:ring-primary/40"
@@ -477,8 +478,17 @@ const StudentHome = () => {
                 return (
                   <div
                     key={course.id}
+                    role="button"
+                    tabIndex={0}
+                    aria-label={`${courseCode}: ${courseName}`}
                     onClick={() => navigate(`/student/courses/${course.id}`)}
-                    className="group cursor-pointer rounded-xl border border-slate-100 bg-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md"
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        navigate(`/student/courses/${course.id}`);
+                      }
+                    }}
+                    className="group cursor-pointer rounded-xl border border-slate-100 bg-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md focus:outline-none focus:ring-2 focus:ring-primary/40"
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div>

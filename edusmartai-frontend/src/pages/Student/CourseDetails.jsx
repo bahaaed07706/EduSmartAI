@@ -1218,14 +1218,53 @@ const CourseDetails = () => {
         {/* Tabs */}
         <div className="flex items-center justify-between gap-3 flex-wrap">
           <div className="w-full md:w-auto overflow-x-auto pb-1">
-            <div className="inline-flex items-center gap-1 rounded-full bg-slate-100/80 p-1">
+            <div
+              role="tablist"
+              aria-label={t("courses.courseDetails")}
+              className="inline-flex items-center gap-1 rounded-full bg-slate-100/80 p-1"
+              onKeyDown={(e) => {
+                const isRtl = document.documentElement.dir === "rtl";
+                const currentIndex = TABS.findIndex((t) => t.id === activeTab);
+                if (currentIndex === -1) return;
+
+                let nextIndex = -1;
+                if ((!isRtl && e.key === "ArrowRight") || (isRtl && e.key === "ArrowLeft")) {
+                  e.preventDefault();
+                  nextIndex = (currentIndex + 1) % TABS.length;
+                } else if ((!isRtl && e.key === "ArrowLeft") || (isRtl && e.key === "ArrowRight")) {
+                  e.preventDefault();
+                  nextIndex = (currentIndex - 1 + TABS.length) % TABS.length;
+                } else if (e.key === "Home") {
+                  e.preventDefault();
+                  nextIndex = 0;
+                } else if (e.key === "End") {
+                  e.preventDefault();
+                  nextIndex = TABS.length - 1;
+                }
+
+                if (nextIndex !== -1) {
+                  const nextTab = TABS[nextIndex];
+                  setActiveTab(nextTab.id);
+                  setUploadError("");
+                  setUploadSuccess("");
+                  setPendingFileUrl(null);
+                  const btn = document.getElementById(`tab-${nextTab.id}`);
+                  if (btn) btn.focus();
+                }
+              }}
+            >
               {TABS.map((tab) => {
                 const isActive = activeTab === tab.id;
                 return (
                   <button
                     key={tab.id}
+                    id={`tab-${tab.id}`}
+                    role="tab"
+                    aria-selected={isActive}
+                    aria-controls={`panel-${tab.id}`}
+                    tabIndex={isActive ? 0 : -1}
                     className={
-                      "flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs sm:text-sm transition-all " +
+                      "flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs sm:text-sm transition-all focus:outline-none focus:ring-2 focus:ring-primary/40 " +
                       (isActive
                         ? "bg-white text-primary font-semibold shadow-sm border border-primary/30"
                         : "text-slate-600 hover:text-slate-800")
@@ -1258,7 +1297,13 @@ const CourseDetails = () => {
         </div>
 
         {/* Tab content */}
-        <div className="mt-3">
+        <div
+          id={`panel-${activeTab}`}
+          role="tabpanel"
+          aria-labelledby={`tab-${activeTab}`}
+          tabIndex={0}
+          className="mt-3 focus:outline-none"
+        >
           {activeTab === "overview" && renderOverview()}
           {activeTab === "grades" && renderGrades()}
           {activeTab === "attendance" && renderAttendance()}

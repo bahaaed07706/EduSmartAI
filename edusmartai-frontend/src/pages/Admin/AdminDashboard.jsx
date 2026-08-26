@@ -87,7 +87,7 @@ const AdminDashboard = () => {
   // Initial loading state
   if (loading && !stats) {
     return (
-      <div className="p-6 space-y-4">
+      <div role="status" aria-live="polite" className="p-6 space-y-4">
         <div className="flex items-center gap-2">
           <div className="flex h-9 w-9 items-center justify-center rounded-2xl bg-slate-100">
             <LayoutDashboard className="h-5 w-5 text-slate-600" />
@@ -96,9 +96,9 @@ const AdminDashboard = () => {
             <p className="text-xs uppercase tracking-[0.16em] text-slate-500">
               {t("roles.admin")}
             </p>
-            <h2 className="text-xl font-semibold text-slate-800">
+            <h1 className="text-xl font-semibold text-slate-800">
               {t("admin.dashboardTitle")}
-            </h2>
+            </h1>
             <p className="text-xs text-slate-500">
               {t("admin.loadingStats")}
             </p>
@@ -128,15 +128,15 @@ const AdminDashboard = () => {
   // Error case
   if (!stats) {
     return (
-      <div className="p-6 space-y-4">
+      <div role="alert" className="p-6 space-y-4">
         <div className="flex items-center gap-2">
           <div className="flex h-9 w-9 items-center justify-center rounded-2xl bg-rose-50">
             <AlertTriangle className="h-5 w-5 text-rose-600" />
           </div>
           <div>
-            <h2 className="text-xl font-semibold text-slate-800">
+            <h1 className="text-xl font-semibold text-slate-800">
               {t("admin.dashboardTitle")}
-            </h2>
+            </h1>
             <p className="text-xs text-slate-500">
               {t("admin.errorStats")}
             </p>
@@ -178,9 +178,9 @@ const AdminDashboard = () => {
             <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-primary-700">
               {t("admin.systemOverview")}
             </p>
-            <h2 className="mt-1 text-2xl font-bold tracking-tight text-slate-900">
+            <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900">
               {t("admin.dashboardTitle")}
-            </h2>
+            </h1>
             <p className="mt-1 text-xs text-slate-600">
               {t("admin.dashboardSubtitle")}
             </p>

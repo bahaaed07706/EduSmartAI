@@ -1,5 +1,6 @@
 // src/components/Layout/NotificationDropdown.jsx
-import React from "react";
+import React, { useEffect, useRef } from "react";
+import { useTranslation } from "react-i18next";
 
 const formatTime = (iso) => {
   if (!iso) return "";
@@ -21,48 +22,66 @@ const NotificationDropdown = ({
   onMarkAllRead,
   onItemClick,
 }) => {
+  const { t } = useTranslation();
+  const dropdownRef = useRef(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const handleKeyDown = (e) => {
+      if (e.key === "Escape") {
+        onClose();
+      }
+    };
+
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   const list = Array.isArray(notifications) ? notifications : [];
   const hasNotifications = !loading && !error && list.length > 0;
 
   return (
-    <div className="absolute right-4 top-16 z-50 w-96 max-w-[90vw]">
+    <div
+      ref={dropdownRef}
+      role="region"
+      aria-label={t("nav.notifications")}
+      className="absolute end-0 top-12 z-50 w-96 max-w-[90vw]"
+    >
       <div className="overflow-hidden rounded-2xl border border-slate-100 bg-white/95 shadow-xl shadow-slate-200/80">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50/80 px-4 py-3 backdrop-blur">
           <div className="flex flex-col">
             <div className="flex items-center gap-2">
               <span className="text-sm font-semibold text-slate-800">
-                Notifications
+                {t("nav.notifications")}
               </span>
               {unreadCount > 0 && (
                 <span className="inline-flex items-center rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
-                  {unreadCount} new
+                  {unreadCount}
                 </span>
               )}
             </div>
-            <span className="mt-0.5 text-xs text-slate-500">
-              {unreadCount > 0
-                ? "You have unread notifications"
-                : "You're all caught up 🎉"}
-            </span>
           </div>
           <div className="flex items-center gap-2">
             {unreadCount > 0 && (
               <button
                 type="button"
                 onClick={onMarkAllRead}
-                className="text-xs font-medium text-primary hover:underline"
+                className="text-xs font-medium text-primary hover:underline focus:outline-none focus:ring-1 focus:ring-primary"
               >
-                Mark all as read
+                {t("nav.markAllRead")}
               </button>
             )}
             <button
               type="button"
               onClick={onClose}
-              className="flex h-6 w-6 items-center justify-center rounded-full text-xs text-slate-500 hover:bg-slate-100 hover:text-slate-700"
-              aria-label="Close notifications"
+              className="flex h-6 w-6 items-center justify-center rounded-full text-xs text-slate-500 hover:bg-slate-100 hover:text-slate-700 focus:outline-none focus:ring-1 focus:ring-primary"
+              aria-label={t("common.close")}
             >
               ✕
             </button>
@@ -130,7 +149,7 @@ const NotificationDropdown = ({
                 <button
                   type="button"
                   onClick={() => onItemClick(n)}
-                  className={`flex w-full items-start gap-3 px-4 py-3 text-left transition-colors ${
+                  className={`flex w-full items-start gap-3 px-4 py-3 text-start transition-colors ${
                     !n.is_read
                       ? "bg-slate-50/70 hover:bg-slate-100"
                       : "hover:bg-slate-50"
@@ -169,7 +188,7 @@ const NotificationDropdown = ({
                           <span>Course #{n.course_id}</span>
                         </span>
                       )}
-                      <span className="ml-auto text-[11px] text-slate-500">
+                      <span className="ms-auto text-[11px] text-slate-500">
                         {formatTime(n.created_at)}
                       </span>
                     </div>

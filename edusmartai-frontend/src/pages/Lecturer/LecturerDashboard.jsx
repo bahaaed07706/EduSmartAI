@@ -246,17 +246,17 @@ const LecturerDashboard = () => {
               </p>
             ) : (
               <div className="mt-1 max-h-72 overflow-auto rounded-lg border border-slate-100">
-                <table className="min-w-full text-xs">
+                <table className="min-w-full text-xs" aria-label={t("lecturer.coursesThisSemester")}>
                   <thead className="bg-slate-50 text-slate-500">
                     <tr>
-                      <th className="text-start py-1.5 px-2">{t("courses.name")}</th>
-                      <th className="text-start py-1.5 px-2 hidden sm:table-cell">
+                      <th scope="col" className="text-start py-1.5 px-2">{t("courses.name")}</th>
+                      <th scope="col" className="text-start py-1.5 px-2 hidden sm:table-cell">
                         {t("courses.code")}
                       </th>
-                      <th className="text-start py-1.5 px-2 hidden md:table-cell">
+                      <th scope="col" className="text-start py-1.5 px-2 hidden md:table-cell">
                         {t("courses.department")}
                       </th>
-                      <th className="text-end py-1.5 px-2">{t("common.actions")}</th>
+                      <th scope="col" className="text-end py-1.5 px-2">{t("common.actions")}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -285,7 +285,8 @@ const LecturerDashboard = () => {
                             onClick={() =>
                               navigate(`/lecturer/courses/${c.id}`)
                             }
-                            className="inline-flex items-center gap-1 rounded-full border border-slate-200 px-2 py-0.5 text-[11px] font-medium text-slate-700 hover:border-primary/40 hover:text-primary"
+                            aria-label={`${t("common.open")} ${c.name || c.course_code || `Course #${c.id}`}`}
+                            className="inline-flex items-center gap-1 rounded-full border border-slate-200 px-2 py-0.5 text-[11px] font-medium text-slate-700 hover:border-primary/40 hover:text-primary focus:outline-none focus:ring-2 focus:ring-primary/40"
                           >
                             {t("common.open")}
                             <ArrowRight className="h-3 w-3" />

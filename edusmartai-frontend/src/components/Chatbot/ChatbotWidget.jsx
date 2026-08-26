@@ -63,6 +63,26 @@ const ChatbotWidget = () => {
   const [error, setError] = useState("");
 
   const messagesEndRef = useRef(null);
+  const openButtonRef = useRef(null);
+
+  // Escape key listener to close dialog
+  useEffect(() => {
+    if (!open) return;
+
+    const handleKeyDown = (e) => {
+      if (e.key === "Escape") {
+        setOpen(false);
+        if (openButtonRef.current) {
+          openButtonRef.current.focus();
+        }
+      }
+    };
+
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [open]);
 
   // Init Q1 when widget mounts
   useEffect(() => {
@@ -221,7 +241,8 @@ const ChatbotWidget = () => {
       {/* Floating open button */}
       {!open && (
         <button
-          className="fixed bottom-4 end-4 z-40 w-14 h-14 rounded-full bg-[#10a37f] text-white shadow-xl flex items-center justify-center text-2xl hover:scale-105 transition-transform"
+          ref={openButtonRef}
+          className="fixed bottom-4 end-4 z-40 w-14 h-14 rounded-full bg-[#10a37f] text-white shadow-xl flex items-center justify-center text-2xl hover:scale-105 transition-transform focus:outline-none focus:ring-4 focus:ring-[#10a37f]/40"
           onClick={toggleOpen}
           aria-label={t("chat.assistantTitle")}
         >
@@ -231,15 +252,20 @@ const ChatbotWidget = () => {
 
       {open && (
         <div className={outerContainerClass}>
-          <div className={innerContainerClass}>
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={t("chat.assistantTitle")}
+            className={innerContainerClass}
+          >
             {/* Header */}
             <div className="px-4 py-3 border-b border-[#3f4147] bg-[#202123] flex items-center justify-between">
               <div className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-full bg-[#10a37f] flex items-center justify-center text-sm font-semibold text-white">
+                <div aria-hidden="true" className="w-8 h-8 rounded-full bg-[#10a37f] flex items-center justify-center text-sm font-semibold text-white">
                   AI
                 </div>
                 <div>
-                  <p className="text-sm font-semibold">{t("chat.assistantTitle")}</p>
+                  <h2 className="text-sm font-semibold">{t("chat.assistantTitle")}</h2>
                   <p className="text-[11px] text-[#9ca3af]">
                     {t("chat.courseScoped")}
                   </p>
@@ -247,13 +273,14 @@ const ChatbotWidget = () => {
               </div>
               <div className="flex items-center gap-2">
                 <div className="flex items-center gap-1 text-[11px] text-[#9ca3af] me-1">
-                  <span className="w-2 h-2 rounded-full bg-[#10a37f] animate-pulse" />
+                  <span aria-hidden="true" className="w-2 h-2 rounded-full bg-[#10a37f] animate-pulse" />
                   <span>{isSending ? t("common.loading") : t("common.active")}</span>
                 </div>
                 <button
                   type="button"
                   onClick={toggleFullscreen}
-                  className="w-8 h-8 rounded-lg border border-[#3f4147] bg-[#343541] text-[#e5e7eb] hover:bg-[#40414f] hover:text-white flex items-center justify-center text-xs"
+                  aria-label={isFullscreen ? "Exit fullscreen" : "Fullscreen"}
+                  className="w-8 h-8 rounded-lg border border-[#3f4147] bg-[#343541] text-[#e5e7eb] hover:bg-[#40414f] hover:text-white flex items-center justify-center text-xs focus:outline-none focus:ring-1 focus:ring-[#10a37f]"
                   title={isFullscreen ? "Exit fullscreen" : "Fullscreen"}
                 >
                   {isFullscreen ? "🗗" : "⛶"}
@@ -261,7 +288,8 @@ const ChatbotWidget = () => {
                 <button
                   type="button"
                   onClick={toggleOpen}
-                  className="w-8 h-8 rounded-lg border border-[#3f4147] bg-[#343541] text-[#e5e7eb] hover:bg-[#40414f] hover:text-white flex items-center justify-center text-sm"
+                  aria-label={t("common.close")}
+                  className="w-8 h-8 rounded-lg border border-[#3f4147] bg-[#343541] text-[#e5e7eb] hover:bg-[#40414f] hover:text-white flex items-center justify-center text-sm focus:outline-none focus:ring-1 focus:ring-[#10a37f]"
                   title={t("common.close")}
                 >
                   ×
@@ -270,7 +298,12 @@ const ChatbotWidget = () => {
             </div>
 
             {/* Messages area */}
-            <div className="flex-1 overflow-y-auto px-4 py-3 bg-[#343541]">
+            <div
+              role="log"
+              aria-live="polite"
+              aria-label={t("chat.assistantTitle")}
+              className="flex-1 overflow-y-auto px-4 py-3 bg-[#343541]"
+            >
               {messages.map((m) => (
                 <ChatMessage
                   key={m.id}
@@ -346,6 +379,11 @@ const ChatbotWidget = () => {
               <div className="flex gap-2 mb-2">
                 <input
                   className="flex-1 text-sm px-3 py-2 rounded-xl border border-[#3f4147] bg-[#40414f] text-[#ECECF1] placeholder-[#9ca3af] focus:outline-none focus:ring-2 focus:ring-[#10a37f]/60"
+                  aria-label={
+                    assistantEnabled
+                      ? t("chat.askAssistant")
+                      : t("chat.answerStart")
+                  }
                   placeholder={
                     assistantEnabled
                       ? t("chat.askAssistant")
@@ -360,6 +398,7 @@ const ChatbotWidget = () => {
                   type="button"
                   onClick={handleSend}
                   disabled={inputDisabled || !input.trim()}
+                  aria-label={t("chat.send")}
                 >
                   {t("chat.send")}
                 </Button>

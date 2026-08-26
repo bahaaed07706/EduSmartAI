@@ -324,8 +324,18 @@ const LecturerCourseStudents = () => {
                             {students.map((s) => (
                                 <div
                                     key={s.id}
+                                    role="button"
+                                    tabIndex={0}
+                                    aria-pressed={selectedStudent?.id === s.id}
+                                    aria-label={`${s.name}, ${s.email}`}
                                     onClick={() => handleSelectStudent(s)}
-                                    className={`cursor-pointer rounded-xl border p-3 transition-all ${selectedStudent?.id === s.id
+                                    onKeyDown={(e) => {
+                                        if (e.key === "Enter" || e.key === " ") {
+                                            e.preventDefault();
+                                            handleSelectStudent(s);
+                                        }
+                                    }}
+                                    className={`cursor-pointer rounded-xl border p-3 transition-all focus:outline-none focus:ring-2 focus:ring-primary/40 ${selectedStudent?.id === s.id
                                         ? "border-primary bg-primary/5 shadow-sm"
                                         : "border-slate-100 hover:border-slate-200 hover:bg-slate-50"
                                         }`}
@@ -553,16 +563,22 @@ const LecturerCourseStudents = () => {
                                         <span>🛡️</span>
                                         <span>{t("lecturer.earlyRiskSection")}</span>
                                     </h4>
-                                    <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-lg">
+                                    <div
+                                        role="group"
+                                        aria-label={t("risk.cutoffLabel")}
+                                        className="flex items-center gap-1 bg-slate-100 p-1 rounded-lg"
+                                    >
                                         {[14, 28, 42].map((day) => (
                                             <button
                                                 key={day}
                                                 type="button"
+                                                aria-pressed={earlyRiskCutoff === day}
+                                                aria-label={`${t("risk.cutoffLabel")} T=${day}`}
                                                 onClick={() => {
                                                     setEarlyRiskCutoff(day);
                                                     loadEarlyRisk(selectedStudent.id, day);
                                                 }}
-                                                className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-colors ${
+                                                className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-colors focus:outline-none focus:ring-2 focus:ring-primary/40 ${
                                                     earlyRiskCutoff === day
                                                         ? "bg-white text-primary shadow-sm"
                                                         : "text-slate-600 hover:text-slate-900"
@@ -575,7 +591,11 @@ const LecturerCourseStudents = () => {
                                 </div>
 
                                 {loadingEarlyRisk ? (
-                                    <div className="rounded-xl border border-slate-200 bg-slate-50 p-6 text-center text-xs text-slate-500">
+                                    <div
+                                        role="status"
+                                        aria-live="polite"
+                                        className="rounded-xl border border-slate-200 bg-slate-50 p-6 text-center text-xs text-slate-500"
+                                    >
                                         ⏳ {t("lecturer.calculatingRisk")}
                                     </div>
                                 ) : earlyRiskPrediction ? (
@@ -593,7 +613,9 @@ const LecturerCourseStudents = () => {
                                     <button
                                         type="button"
                                         onClick={() => setShowNewInterventionForm(!showNewInterventionForm)}
-                                        className="px-3 py-1.5 text-xs font-semibold text-white bg-primary hover:bg-primary/90 rounded-lg transition-colors shadow-sm"
+                                        aria-expanded={showNewInterventionForm}
+                                        aria-controls="create-intervention-form"
+                                        className="px-3 py-1.5 text-xs font-semibold text-white bg-primary hover:bg-primary/90 rounded-lg transition-colors shadow-sm focus:outline-none focus:ring-2 focus:ring-primary/40"
                                     >
                                         {showNewInterventionForm ? t("lecturer.cancelForm") : `➕ ${t("lecturer.openNewIntervention")}`}
                                     </button>
@@ -601,14 +623,21 @@ const LecturerCourseStudents = () => {
 
                                 {/* Create Intervention Form */}
                                 {showNewInterventionForm && (
-                                    <form onSubmit={handleCreateIntervention} className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3">
+                                    <form
+                                        id="create-intervention-form"
+                                        onSubmit={handleCreateIntervention}
+                                        className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3"
+                                    >
                                         <h5 className="text-xs font-bold text-slate-800">{t("lecturer.createNewInterventionTitle")}</h5>
                                         <div>
-                                            <label className="block text-xs font-medium text-slate-700 mb-1">{t("lecturer.interventionTypeLabel")}</label>
+                                            <label htmlFor="form-intervention-type" className="block text-xs font-medium text-slate-700 mb-1">
+                                                {t("lecturer.interventionTypeLabel")}
+                                            </label>
                                             <select
+                                                id="form-intervention-type"
                                                 value={interventionForm.intervention_type}
                                                 onChange={(e) => setInterventionForm({ ...interventionForm, intervention_type: e.target.value })}
-                                                className="w-full text-xs rounded-lg border border-slate-300 p-2 focus:ring-1 focus:ring-primary"
+                                                className="w-full text-xs rounded-lg border border-slate-300 p-2 focus:ring-2 focus:ring-primary/40"
                                             >
                                                 <option value="academic_support">{t("lecturer.types.academic_support")}</option>
                                                 <option value="assignment_extension">{t("lecturer.types.assignment_extension")}</option>
@@ -620,24 +649,30 @@ const LecturerCourseStudents = () => {
                                         </div>
 
                                         <div>
-                                            <label className="block text-xs font-medium text-slate-700 mb-1">{t("lecturer.studentMessageLabel")}</label>
+                                            <label htmlFor="form-student-message" className="block text-xs font-medium text-slate-700 mb-1">
+                                                {t("lecturer.studentMessageLabel")}
+                                            </label>
                                             <textarea
+                                                id="form-student-message"
                                                 rows="2"
                                                 value={interventionForm.student_message}
                                                 onChange={(e) => setInterventionForm({ ...interventionForm, student_message: e.target.value })}
                                                 placeholder={t("lecturer.studentMessagePlaceholder")}
-                                                className="w-full text-xs rounded-lg border border-slate-300 p-2 focus:ring-1 focus:ring-primary"
+                                                className="w-full text-xs rounded-lg border border-slate-300 p-2 focus:ring-2 focus:ring-primary/40"
                                             />
                                         </div>
 
                                         <div>
-                                            <label className="block text-xs font-medium text-slate-700 mb-1">{t("lecturer.internalNoteLabel")}</label>
+                                            <label htmlFor="form-internal-note" className="block text-xs font-medium text-slate-700 mb-1">
+                                                {t("lecturer.internalNoteLabel")}
+                                            </label>
                                             <textarea
+                                                id="form-internal-note"
                                                 rows="2"
                                                 value={interventionForm.internal_note}
                                                 onChange={(e) => setInterventionForm({ ...interventionForm, internal_note: e.target.value })}
                                                 placeholder={t("lecturer.internalNotePlaceholder")}
-                                                className="w-full text-xs rounded-lg border border-slate-300 p-2 focus:ring-1 focus:ring-primary"
+                                                className="w-full text-xs rounded-lg border border-slate-300 p-2 focus:ring-2 focus:ring-primary/40"
                                             />
                                         </div>
 
@@ -645,14 +680,14 @@ const LecturerCourseStudents = () => {
                                             <button
                                                 type="button"
                                                 onClick={() => setShowNewInterventionForm(false)}
-                                                className="px-3 py-1.5 text-xs text-slate-600 hover:text-slate-900"
+                                                className="px-3 py-1.5 text-xs text-slate-600 hover:text-slate-900 focus:outline-none focus:ring-1 focus:ring-primary"
                                             >
                                                 {t("common.cancel")}
                                             </button>
                                             <button
                                                 type="submit"
                                                 disabled={submittingIntervention}
-                                                className="px-4 py-1.5 text-xs font-semibold text-white bg-primary hover:bg-primary/90 rounded-lg disabled:opacity-50"
+                                                className="px-4 py-1.5 text-xs font-semibold text-white bg-primary hover:bg-primary/90 rounded-lg disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-primary/40"
                                             >
                                                 {submittingIntervention ? t("common.loading") : t("common.save")}
                                             </button>
