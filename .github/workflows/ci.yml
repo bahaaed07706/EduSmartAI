@@ -85,6 +85,12 @@ jobs:
       JWT_SECRET: ci-only-secret-not-for-production-use
       SKIP_MODEL_VALIDATION: "1"
       POSTGRES_TEST_URL: postgresql+psycopg://postgres:postgrespassword@localhost:5432/edusmart_ci
+      # Turns "PostgreSQL was unreachable" from a skip into a failure. Without
+      # it a missing URL or a refused connection skipped, and pytest exits 0 on
+      # a run where everything skipped — so this job reported green having
+      # proven nothing. Set only here; local runs and the SQLite matrix below
+      # leave it unset and still skip cleanly.
+      POSTGRES_REQUIRED: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
