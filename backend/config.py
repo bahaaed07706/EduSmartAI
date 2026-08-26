@@ -40,8 +40,64 @@ if JWT_SECRET.strip() in _INSECURE_JWT_SECRETS or len(JWT_SECRET.strip()) < _MIN
 # ============ CORS ============
 CORS_ORIGINS = os.getenv("CORS_ORIGINS", "http://localhost:3000").split(",")
 
-# ============ Demo mode ============
+# ============ App Mode & Demo Safety ============
 _TRUTHY = {"1", "true", "yes", "on"}
+APP_MODE = os.getenv("APP_MODE", "demo" if DATABASE_URL.startswith("sqlite") else "production").strip().lower()
+
+
+def validate_production_configuration() -> None:
+    """Strict configuration validation when running in durable production mode.
+    
+    Prevents silent fallback to ephemeral storage, demo resets, SQLite databases,
+    or insecure credentials.
+    """
+    mode = os.getenv("APP_MODE", "demo" if DATABASE_URL.startswith("sqlite") else "production").strip().lower()
+    if mode != "production":
+        return
+
+    # 1. Database Check (must be managed PostgreSQL)
+    db_url = os.getenv("DATABASE_URL", DATABASE_URL).strip()
+    if not db_url or db_url.startswith("sqlite"):
+        raise RuntimeError(
+            "Production mode (APP_MODE=production) requires a managed PostgreSQL DATABASE_URL. "
+            "SQLite is prohibited in durable production."
+        )
+
+    # 2. Storage Check (must not use local ephemeral storage in production)
+    storage_backend = os.getenv("STORAGE_BACKEND", "local").strip().lower()
+    if storage_backend == "local":
+        raise RuntimeError(
+            "Production mode (APP_MODE=production) requires durable object storage (STORAGE_BACKEND=s3). "
+            "Local filesystem storage is prohibited in production."
+        )
+    if storage_backend == "s3":
+        bucket = os.getenv("S3_BUCKET_NAME", "").strip()
+        if not bucket:
+            raise RuntimeError(
+                "S3_BUCKET_NAME must be configured when STORAGE_BACKEND=s3 in production."
+            )
+
+    # 3. Demo Reset Check (must never reset data in production)
+    if os.getenv("DEMO_RESET_ON_BOOT", "").strip().lower() in _TRUTHY:
+        raise RuntimeError(
+            "DEMO_RESET_ON_BOOT cannot be enabled when APP_MODE is 'production'. "
+            "Destructive database reset is blocked in durable production."
+        )
+
+    # 4. JWT Secret Check
+    jwt_secret = os.getenv("JWT_SECRET", JWT_SECRET).strip()
+    if jwt_secret in _INSECURE_JWT_SECRETS or len(jwt_secret) < _MIN_JWT_SECRET_LENGTH:
+        raise RuntimeError(
+            f"JWT_SECRET is missing, weak, or default. Must be >= {_MIN_JWT_SECRET_LENGTH} characters."
+        )
+
+    # 5. CORS Check
+    cors_str = os.getenv("CORS_ORIGINS", "")
+    origins = [o.strip() for o in cors_str.split(",") if o.strip()] if cors_str else CORS_ORIGINS
+    if not origins or "*" in origins:
+        raise RuntimeError(
+            "CORS_ORIGINS must list exact frontend domains in production without wildcards."
+        )
 
 
 def demo_reset_on_boot() -> bool:
@@ -50,16 +106,25 @@ def demo_reset_on_boot() -> bool:
     Deliberately a separate switch from ENVIRONMENT. The public demo runs with
     ENVIRONMENT=production because that is what disables the API docs, enforces
     an exact CORS origin and turns on HSTS — security settings the demo must
-    keep. Deriving the seed decision from that same variable would force a
-    choice between a working demo and a hardened one, so the two are kept
-    independent and each is set explicitly.
+    keep.
 
-    Defaults to off. Wiping data is destructive and must never be something a
-    deployment falls into by inheriting an unrelated setting; it has to be
-    asked for by name. Read at call time so the value is never baked in at
-    import.
+    In durable production mode (APP_MODE=production), destructive demo resets are
+    strictly prohibited to prevent catastrophic data loss.
     """
-    return os.getenv("DEMO_RESET_ON_BOOT", "").strip().lower() in _TRUTHY
+    requested = os.getenv("DEMO_RESET_ON_BOOT", "").strip().lower() in _TRUTHY
+    if requested:
+        mode = os.getenv("APP_MODE", "demo" if DATABASE_URL.startswith("sqlite") else "production").strip().lower()
+        if mode == "production":
+            raise RuntimeError(
+                "DEMO_RESET_ON_BOOT cannot be enabled when APP_MODE is 'production'. "
+                "Destructive database reset is blocked in durable production."
+            )
+    return requested
+
+
+# Validate production config on boot if APP_MODE == production
+if APP_MODE == "production":
+    validate_production_configuration()
 
 # ============ Uploads ============
 # Single source of truth for where user files live. On a platform deployment

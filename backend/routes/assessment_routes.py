@@ -257,13 +257,15 @@ async def upload_file(file: UploadFile = File(...), current_user: models.User = 
     if size > MAX_FILE_SIZE:
         raise HTTPException(status_code=400, detail="File too large (max 15MB)")
 
-    folder = UPLOAD_DIR / "submissions" / f"user_{current_user.id}"
-    folder.mkdir(parents=True, exist_ok=True)
     # UUID storage name; original name is only used for the extension.
     stored = f"{uuid.uuid4().hex}{ext}"
-    dest = folder / stored
-    with open(dest, "wb") as buffer:
-        shutil.copyfileobj(file.file, buffer)
+    rel_path = f"submissions/user_{current_user.id}/{stored}"
+    
+    from storage import get_storage
+    try:
+        stored_ref = get_storage().save_file(file.file, rel_path)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to save submission file: {str(e)}")
 
-    rel_url = f"/uploads/submissions/user_{current_user.id}/{stored}"
+    rel_url = get_storage().get_download_url(stored_ref)
     return {"url": rel_url, "filename": stored, "original_name": file.filename}

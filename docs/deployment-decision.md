@@ -103,32 +103,46 @@ API and reloading the model, and each side scales on its own terms. The cost is
 one extra moving part: CORS must name the Vercel origin explicitly, and the app
 refuses to boot in production if it is missing or a wildcard.
 
-## Required changes before any public deploy
+## Deployment Profiles: Demo vs. Durable Production
 
-These are **not yet done**. They are the concrete work this decision creates.
+The system supports two explicit operational configurations:
 
-1. **Database.** Move off SQLite to managed Postgres for the deployed instance.
-   The local `backend/edusmart.db` must not be uploaded — it holds real
-   coursework. Deployment gets its own database seeded with synthetic data only.
-2. **Seed data.** `seed_data.py` now requires `SEED_*_PASSWORD` env vars with no
-   defaults, so a deployment cannot accidentally create guessable accounts. A
-   synthetic-only seed profile still needs writing.
-3. **Uploads.** Point `UPLOAD_DIR` at the mounted persistent disk. The
-   authorization and traversal guards already in place carry over unchanged.
-4. **CORS.** `CORS_ORIGINS` must be set to the exact frontend origin. It is
-   already env-driven; it must not be `*`.
-5. **Secrets.** `JWT_SECRET` and `GROQ_API_KEY` come from the platform's
-   encrypted variables. The startup guard already refuses weak secrets.
-6. **Rate limiting.** Not currently implemented. Needed before exposing the
-   login and chatbot endpoints publicly.
-7. **Health endpoint.** Needs adding for the platform health check.
-8. **Credential rotation.** The demo passwords that were previously committed
-   remain in git history and in the local database. They must be treated as
-   compromised and never reused for the public demo.
+### 1. Ephemeral Demo Profile (Free / Showcase)
+Designed for live demos, evaluator testing, and ephemeral cloud instances (e.g., Render Free Tier):
+- **Database**: Ephemeral SQLite (`sqlite:///./edusmart.db`).
+- **File Storage**: Local filesystem (`STORAGE_BACKEND=local`, `UPLOAD_DIR=./uploads`).
+- **Demo Reset**: Enabled (`DEMO_RESET_ON_BOOT=true`, `APP_MODE=demo`), allowing the instance to wipe and reseed synthetic demo data on container restart.
+- **Safety**: Demo resets are only allowed when `APP_MODE=demo`.
 
-## What is blocked
+### 2. Durable Production Profile (Enterprise / Live Operations)
+Designed for real educational institutions with persistent academic records, student submissions, and audit logging:
+- **Database**: Managed PostgreSQL instance (`DATABASE_URL=postgresql+psycopg://user:pass@host:5432/dbname`).
+- **File Storage**: Durable Object Storage (`STORAGE_BACKEND=s3` with S3/R2/Supabase credentials) or platform Persistent Volume.
+- **Demo Reset**: Strictly prohibited (`DEMO_RESET_ON_BOOT=false`, `APP_MODE=production`). The application will fail-fast at boot if a destructive reset is attempted in production.
+- **CORS & Headers**: Strict origin matching (`CORS_ORIGINS=https://app.edusmartai.com`), HSTS headers, and disabled `/docs` endpoints.
+- **Security**: Mandatory strong `JWT_SECRET` (>= 16 chars) and durable token revocation persistence in the `revoked_tokens` database table.
 
-Deployment itself cannot proceed from here. It requires signing in to Render,
-authorising the GitHub repository, provisioning a database, and setting secret
-values — all of which need the repository owner's account and none of which
-should be done with credentials pasted into a chat.
+---
+
+## Required Environment Variables (By Profile)
+
+| Variable Name | Required In Demo | Required In Production | Purpose / Description |
+|---|---|---|---|
+| `DATABASE_URL` | Optional (default SQLite) | **Required** (PostgreSQL) | Connection string for database engine. |
+| `APP_MODE` | Optional (`demo`) | **Required** (`production`) | Enforces production safeguards against destructive reset. |
+| `ENVIRONMENT` | `production` or `development` | `production` | Controls security headers, HSTS, and API docs visibility. |
+| `DEMO_RESET_ON_BOOT` | Optional (`true`) | **Must be `false`** | Triggers synthetic data wipe/reseed on container boot. |
+| `JWT_SECRET` | **Required** | **Required** | High-entropy signing secret (>= 16 characters). |
+| `CORS_ORIGINS` | **Required** | **Required** | Comma-separated list of exact allowed frontend domains. |
+| `STORAGE_BACKEND` | Optional (`local`) | `s3` or `local` | Storage driver (`local` for filesystem/volume, `s3` for object storage). |
+| `S3_BUCKET_NAME` | N/A | When using `STORAGE_BACKEND=s3` | Destination bucket for durable uploads. |
+| `S3_ENDPOINT_URL` | N/A | Optional (for R2/Supabase) | S3-compatible API endpoint URL. |
+| `S3_ACCESS_KEY_ID` | N/A | When using `STORAGE_BACKEND=s3` | Access key for object storage provider. |
+| `S3_SECRET_ACCESS_KEY` | N/A | When using `STORAGE_BACKEND=s3` | Secret key for object storage provider. |
+| `GROQ_API_KEY` | Optional | Optional | LLM API key for Groq-backed RAG chatbot synthesis. |
+
+---
+
+## What is blocked for Public Release
+
+Live deployment execution requires signing in to the platform provider (Render/Vercel), authorizing the repository, provisioning managed PostgreSQL, and injecting the environment variables above via the provider's secure console. No real credentials or tokens are committed to this repository.

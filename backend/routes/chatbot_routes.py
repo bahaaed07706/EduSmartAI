@@ -639,16 +639,15 @@ async def student_upload_file(
     if file_ext not in allowed_ext:
         raise HTTPException(status_code=400, detail=f"Not allowed: {file_ext}")
     
-    student_folder = STUDENT_UPLOADS_DIR / f"user_{current_user.id}"
-    student_folder.mkdir(parents=True, exist_ok=True)
-    
     from datetime import datetime
-    import shutil
+    from storage import get_storage
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    file_path = student_folder / f"{timestamp}_{file.filename}"
+    rel_path = f"student_uploads/user_{current_user.id}/{timestamp}_{file.filename}"
     
-    with open(file_path, "wb") as buffer:
-        shutil.copyfileobj(file.file, buffer)
+    try:
+        get_storage().save_file(file.file, rel_path)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to save upload: {str(e)}")
     
     response = ""
     if message:

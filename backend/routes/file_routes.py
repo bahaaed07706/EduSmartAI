@@ -17,69 +17,16 @@ from database import get_db
 from auth import get_lecturer, get_current_user
 import models
 
+from storage import get_storage
+
 router = APIRouter(prefix="/files", tags=["Files"])
 
 
 def _resolve_within_uploads(stored_path: str) -> Optional[Path]:
     """Resolve a stored file reference and confirm it stays inside UPLOAD_DIR.
-
-    Stored references come in three historical shapes, and all must resolve
-    identically on Windows and POSIX:
-
-    * ``/uploads/submissions/user_5/ab.pdf`` — the URL-style value returned by
-      ``POST /files/upload``. The leading slash makes ``Path.is_absolute()``
-      True on POSIX but False on Windows, so it must be stripped *before* any
-      absolute/relative decision. Without this the download 404s on Linux while
-      passing on a Windows dev machine.
-    * ``submissions/user_5/ab.pdf`` — a plain relative path.
-    * ``C:\\...\\uploads\\course_1\\x.pdf`` — a real absolute filesystem path
-      written by older ``upload_course_material`` rows.
-
-    Guards against traversal: any resolved path that escapes the uploads root
-    (via ``..`` or an absolute path elsewhere) is rejected. Returns the safe
-    Path, or None if the file is missing or outside the root.
+    Delegates to the durable StorageBackend abstraction.
     """
-    if not stored_path:
-        return None
-    try:
-        # Normalise separators so a Windows-style value resolves on POSIX too.
-        text = str(stored_path).replace("\\", "/").strip()
-        if not text:
-            return None
-
-        # A genuine absolute path already inside the uploads root (legacy
-        # `upload_course_material` rows) is used as-is. This must be tried
-        # BEFORE prefix-stripping, so a POSIX path such as
-        # /srv/app/backend/uploads/course_1/x.pdf is not mangled.
-        candidate = None
-        probe = Path(text)
-        if probe.is_absolute():
-            try:
-                resolved = probe.resolve()
-                resolved.relative_to(UPLOAD_DIR)
-                candidate = resolved
-            except (ValueError, OSError):
-                candidate = None
-
-        if candidate is None:
-            # URL-style or relative reference. Strip the "/uploads" prefix and
-            # any leading slashes so it is interpreted relative to UPLOAD_DIR
-            # rather than the filesystem root — the leading slash is what makes
-            # is_absolute() True on POSIX but False on Windows.
-            rel = text
-            lowered = rel.lower()
-            if lowered.startswith("/uploads/"):
-                rel = rel[len("/uploads/"):]
-            elif lowered.startswith("uploads/"):
-                rel = rel[len("uploads/"):]
-            rel = rel.lstrip("/")
-            if not rel:
-                return None
-            candidate = (UPLOAD_DIR / rel).resolve()
-            candidate.relative_to(UPLOAD_DIR)  # raises ValueError if outside
-    except (ValueError, OSError):
-        return None
-    return candidate if candidate.is_file() else None
+    return get_storage().resolve_local_path(stored_path)
 
 def _invalidate_rag_index() -> None:
     """Drop the cached retrieval index after the material corpus changes.
@@ -195,30 +142,27 @@ async def upload_course_material(
         raise HTTPException(status_code=400, detail="File too large (max 10MB)")
     
     # Create course folder
-    course_folder = UPLOAD_DIR / f"course_{course_id}"
-    course_folder.mkdir(parents=True, exist_ok=True)
-    
     # Generate unique filename
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     safe_filename = f"{timestamp}_{file.filename}"
-    file_path = course_folder / safe_filename
+    rel_path = f"course_{course_id}/{safe_filename}"
     
-    # Save file
+    # Save file via storage abstraction
     try:
-        with open(file_path, "wb") as buffer:
-            shutil.copyfileobj(file.file, buffer)
+        stored_ref = get_storage().save_file(file.file, rel_path)
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to save file: {str(e)}")
     
-    # Extract text for RAG
-    extracted_text = extract_text_from_file(file_path)
+    # Extract text for RAG (if local copy available)
+    local_path = get_storage().resolve_local_path(stored_ref)
+    extracted_text = extract_text_from_file(local_path) if local_path else ""
     
     # Save to database
     material = models.CourseMaterial(
         course_id=course_id,
         title=title,
         description=description,
-        file_url=str(file_path),
+        file_url=str(stored_ref),
         content_text=extracted_text[:10000] if extracted_text else None,  # Limit stored text
         uploaded_by=current_user.id
     )

@@ -1009,24 +1009,21 @@ async def upload_course_pdf(
         raise HTTPException(status_code=400, detail="Only PDF, TXT, and MD files are allowed")
     
     try:
-        from pathlib import Path
+        import io
+        from storage import get_storage
         
-        # إنشاء مجلد التحميلات
-        uploads_dir = Path("uploads/materials")
-        uploads_dir.mkdir(parents=True, exist_ok=True)
-        
-        # حفظ الملف
-        file_path = uploads_dir / f"course_{course_id}_{file.filename}"
+        # حفظ الملف عبر Storage Backend
         content = await file.read()
-        
-        with open(file_path, "wb") as f:
-            f.write(content)
+        rel_path = f"materials/course_{course_id}_{file.filename}"
+        stored_ref = get_storage().save_file(io.BytesIO(content), rel_path)
         
         # استخراج النص
         extracted_text = ""
         try:
-            from utils.pdf_extractor import extract_text_from_file
-            extracted_text = extract_text_from_file(str(file_path))
+            local_path = get_storage().resolve_local_path(stored_ref)
+            if local_path:
+                from utils.pdf_extractor import extract_text_from_file
+                extracted_text = extract_text_from_file(str(local_path))
         except Exception as e:
             extracted_text = f"[Could not extract text: {str(e)}]"
         
@@ -1035,7 +1032,7 @@ async def upload_course_pdf(
             course_id=course_id,
             title=title or file.filename,
             description=description or f"ملف مرفوع: {file.filename}",
-            file_url=str(file_path),
+            file_url=str(stored_ref),
             content_text=extracted_text,
             uploaded_by=current_user.id
         )
