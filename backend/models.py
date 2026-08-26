@@ -64,6 +64,7 @@ class Course(Base):
     department_id = Column(Integer, ForeignKey("departments.id"), nullable=True)
     semester_id = Column(Integer, ForeignKey("semesters.id"), nullable=True)
     days_and_times = Column(Text, nullable=True)  # JSON string e.g. {"mon":"10:00-12:00"}
+    start_date = Column(Date, nullable=True)  # Course start-date anchor for temporal day-zero
     # Soft-delete flag. Archived courses keep all enrollments/grades/attendance
     # but are hidden from admin lists. Never hard-delete a course with history.
     is_archived = Column(Integer, default=0, nullable=False)
@@ -111,6 +112,8 @@ class Grade(Base):
     score = Column(Float, nullable=False)
     max_score = Column(Float, default=100.0)
     weight = Column(Float, default=1.0)  # وزن الدرجة
+    due_day = Column(Integer, nullable=True)  # Day index relative to course start_date
+    submitted_day = Column(Integer, nullable=True)  # Day index relative to course start_date
     created_at = Column(DateTime, server_default=func.now())
     
     # منع التكرار: طالب + مقرر + نوع التقييم فريد

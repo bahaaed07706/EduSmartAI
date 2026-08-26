@@ -7,6 +7,7 @@ and temporal holdout.
 from __future__ import annotations
 
 import os
+import sys
 import argparse
 import joblib
 import numpy as np
@@ -24,12 +25,18 @@ warnings.filterwarnings("ignore")
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MODELS = os.path.join(ROOT, "Saved_Models")
 OULAD_DIR = os.path.join(ROOT, "Training_Data")
+BACKEND_DIR = os.path.join(ROOT, "backend")
+if BACKEND_DIR not in sys.path:
+    sys.path.insert(0, BACKEND_DIR)
+
+from ml.early_risk_features import (
+    CUTOFFS,
+    CATEGORICAL_COLS,
+    NUMERIC_COLS,
+    build_features_from_tables as build_features,
+)
 
 os.makedirs(MODELS, exist_ok=True)
-
-CUTOFFS = [14, 28, 42]
-CATEGORICAL_COLS = ["imd_band", "age_band", "highest_education", "disability"]
-NUMERIC_COLS = ["num_of_prev_attempts", "studied_credits", "date_registration"]
 
 
 def load_raw_data() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, pd.DataFrame]:
@@ -38,127 +45,6 @@ def load_raw_data() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, pd.DataFr
     sa = pd.read_csv(os.path.join(OULAD_DIR, "studentAssessment.csv"))
     asm = pd.read_csv(os.path.join(OULAD_DIR, "assessments.csv"))
     return si, sr, sa, asm
-
-
-def build_features(
-    si: pd.DataFrame,
-    sr: pd.DataFrame,
-    sa: pd.DataFrame,
-    asm: pd.DataFrame,
-    T: int,
-    verbose: bool = False,
-) -> tuple[pd.DataFrame, list[str]]:
-    """Build censored feature matrix at study-day cutoff T.
-
-    Strict temporal censoring: only events on or before T are observable.
-    """
-    if verbose:
-        print(f"\n--- Data Cardinality Tracking (Cutoff T={T}) ---")
-        print(f"Raw studentInfo: {len(si)} rows ({si['id_student'].nunique()} distinct students)")
-        print(f"Raw studentRegistration: {len(sr)} rows ({sr['id_student'].nunique()} distinct students)")
-        print(f"Raw studentAssessment: {len(sa)} rows")
-        print(f"Raw assessments: {len(asm)} rows")
-
-    # 1. Merge registration demographics: (code_module, code_presentation, id_student)
-    df = si.merge(sr, on=["code_module", "code_presentation", "id_student"], how="left")
-    if verbose:
-        print(f"After si.merge(sr): {len(df)} rows ({df['id_student'].nunique()} distinct students)")
-        assert len(df) == len(si), f"Unintended row multiplication in si.merge(sr): {len(df)} vs {len(si)}"
-
-    # Filter out students whose outcome was already realized before T (unregistered before T)
-    valid = df[df["date_unregistration"].isna() | (df["date_unregistration"] >= T)].copy()
-    valid["at_risk"] = valid["final_result"].isin(["Withdrawn", "Fail"]).astype(int)
-
-    if verbose:
-        print(f"Valid cohort after filtering date_unregistration < {T}: {len(valid)} rows ({valid['id_student'].nunique()} distinct students)")
-
-    # 2. Merge assessments: sa with asm by id_assessment
-    asm_sa = sa.merge(asm, on="id_assessment", how="left")
-    if verbose:
-        print(f"After sa.merge(asm): {len(asm_sa)} rows")
-        assert len(asm_sa) == len(sa), f"Unintended row multiplication in sa.merge(asm): {len(asm_sa)} vs {len(sa)}"
-
-    key = ["code_module", "code_presentation", "id_student"]
-
-    # Strict censoring flags:
-    # Only assessments with date <= T are considered DUE before T
-    # Only submissions with date_submitted <= T are considered SUBMITTED before T
-    asm_sa_t = asm_sa.copy()
-    asm_sa_t["due_before_T"] = (asm_sa_t["date"] <= T).astype(int)
-    asm_sa_t["submitted_before_T"] = (asm_sa_t["date_submitted"] <= T).astype(int)
-    asm_sa_t["lateness"] = asm_sa_t["date_submitted"] - asm_sa_t["date"]
-
-    # Assessments due before T
-    due = asm_sa_t[asm_sa_t["due_before_T"] == 1]
-    agg_due = due.groupby(key).agg(
-        num_due=("id_assessment", "count"),
-        num_submitted_of_due=("submitted_before_T", "sum"),
-        sum_weighted_score=("score", lambda x: (x * (due.loc[x.index, "weight"] / 100)).sum()),
-        sum_weight=("weight", "sum"),
-    ).reset_index()
-
-    # Submissions occurring on or before T (for mean lateness & early submissions)
-    submitted = asm_sa_t[asm_sa_t["submitted_before_T"] == 1]
-    agg_lat = submitted.groupby(key).agg(
-        mean_lateness=("lateness", "mean"),
-    ).reset_index()
-
-    early_sub = asm_sa_t[(asm_sa_t["submitted_before_T"] == 1) & (asm_sa_t["due_before_T"] == 0)]
-    agg_early = early_sub.groupby(key).agg(
-        early_submissions_count=("id_assessment", "count"),
-    ).reset_index()
-
-    # Merge aggregates to valid cohort
-    res = (
-        valid
-        .merge(agg_due, on=key, how="left")
-        .merge(agg_lat, on=key, how="left")
-        .merge(agg_early, on=key, how="left")
-    )
-    if verbose:
-        print(f"After merging assessment aggregates: {len(res)} rows ({res['id_student'].nunique()} distinct students)")
-        assert len(res) == len(valid), "Row count changed after aggregate merge"
-
-    # Deterministic handling of assessment opportunity
-    res["num_due"] = res["num_due"].fillna(0)
-    res["has_assessment_opportunity"] = (res["num_due"] > 0).astype(int)
-    res["early_submissions_count"] = res["early_submissions_count"].fillna(0)
-
-    # Censored submission rate: explicit NaN when no opportunity (NEVER silent 0.0)
-    res["submission_rate"] = np.where(
-        res["has_assessment_opportunity"] == 1,
-        res["num_submitted_of_due"] / res["num_due"],
-        np.nan,
-    )
-
-    # Weighted score: explicit NaN when no opportunity / 0 weight (NEVER silent 0.0)
-    res["weighted_score"] = np.where(
-        (res["has_assessment_opportunity"] == 1) & (res["sum_weight"] > 0),
-        res["sum_weighted_score"] / res["sum_weight"],
-        np.nan,
-    )
-
-    # Base feature list
-    numeric_features = [
-        "submission_rate",
-        "has_assessment_opportunity",
-        "weighted_score",
-        "mean_lateness",
-        "early_submissions_count",
-        "date_registration",
-        "num_of_prev_attempts",
-        "studied_credits",
-    ]
-
-    # One-hot encode demographics
-    res = pd.get_dummies(res, columns=CATEGORICAL_COLS, dummy_na=True, drop_first=False)
-    encoded_cols = sorted([
-        c for c in res.columns
-        if any(c.startswith(prefix + "_") for prefix in CATEGORICAL_COLS)
-    ])
-
-    feature_cols = numeric_features + encoded_cols
-    return res, feature_cols
 
 
 def bootstrap_ci(

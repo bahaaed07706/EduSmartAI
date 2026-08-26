@@ -83,7 +83,11 @@ def _add_columns(cur) -> None:
     _add_column(cur, "courses", "department_id", "department_id INTEGER")
     _add_column(cur, "courses", "semester_id", "semester_id INTEGER")
     _add_column(cur, "courses", "days_and_times", "days_and_times TEXT")
+    _add_column(cur, "courses", "start_date", "start_date DATE")
     _add_column(cur, "courses", "is_archived", "is_archived INTEGER DEFAULT 0")
+
+    _add_column(cur, "grades", "due_day", "due_day INTEGER")
+    _add_column(cur, "grades", "submitted_day", "submitted_day INTEGER")
 
     _add_column(cur, "enrollments", "semester_id", "semester_id INTEGER")
     _add_column(cur, "enrollments", "final_grade", "final_grade FLOAT")
@@ -98,10 +102,12 @@ def _add_columns(cur) -> None:
 def _ensure_departments(cur) -> dict[str, int]:
     """Create Department rows from distinct legacy strings; return name->id map."""
     names = set()
-    for (val,) in cur.execute("SELECT DISTINCT department FROM users WHERE department IS NOT NULL"):
-        names.add(val)
-    for (val,) in cur.execute("SELECT DISTINCT department FROM courses WHERE department IS NOT NULL"):
-        names.add(val)
+    if "department" in _columns(cur, "users"):
+        for (val,) in cur.execute("SELECT DISTINCT department FROM users WHERE department IS NOT NULL"):
+            names.add(val)
+    if "department" in _columns(cur, "courses"):
+        for (val,) in cur.execute("SELECT DISTINCT department FROM courses WHERE department IS NOT NULL"):
+            names.add(val)
 
     name_to_id: dict[str, int] = {}
     fallback_n = 1
@@ -133,9 +139,11 @@ def _ensure_semester(cur) -> int:
     if row:
         return row[0]
     # Derive from legacy enrollment string like "Fall 2024" when possible.
-    legacy = cur.execute(
-        "SELECT semester FROM enrollments WHERE semester IS NOT NULL LIMIT 1"
-    ).fetchone()
+    legacy = None
+    if "semester" in _columns(cur, "enrollments"):
+        legacy = cur.execute(
+            "SELECT semester FROM enrollments WHERE semester IS NOT NULL LIMIT 1"
+        ).fetchone()
     name, year = "Fall", 2024
     if legacy and legacy[0]:
         parts = str(legacy[0]).split()
@@ -169,15 +177,18 @@ def _backfill(cur, dept_map: dict[str, int], semester_id: int) -> None:
             )
 
     # users.department_id from legacy string
-    for name, did in dept_map.items():
-        cur.execute(
-            "UPDATE users SET department_id = ? WHERE department = ? AND department_id IS NULL",
-            (did, name),
-        )
-        cur.execute(
-            "UPDATE courses SET department_id = ? WHERE department = ? AND department_id IS NULL",
-            (did, name),
-        )
+    if "department" in _columns(cur, "users"):
+        for name, did in dept_map.items():
+            cur.execute(
+                "UPDATE users SET department_id = ? WHERE department = ? AND department_id IS NULL",
+                (did, name),
+            )
+    if "department" in _columns(cur, "courses"):
+        for name, did in dept_map.items():
+            cur.execute(
+                "UPDATE courses SET department_id = ? WHERE department = ? AND department_id IS NULL",
+                (did, name),
+            )
 
     # courses.semester_id
     cur.execute("UPDATE courses SET semester_id = ? WHERE semester_id IS NULL", (semester_id,))
