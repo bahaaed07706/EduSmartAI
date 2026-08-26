@@ -1,8 +1,12 @@
 // src/components/UI/EarlyRiskExplanationCard.jsx
 // Lightweight, native SVG signed feature contribution visualizer for Early-Risk Predictions (EXP-1)
 import React from "react";
+import { useTranslation } from "react-i18next";
 
 const EarlyRiskExplanationCard = ({ predictionData }) => {
+    const { i18n } = useTranslation();
+    const isEn = i18n?.language === "en";
+
     if (!predictionData) return null;
 
     const {
@@ -44,16 +48,16 @@ const EarlyRiskExplanationCard = ({ predictionData }) => {
                 <div>
                     <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
                         <span>🛡️</span>
-                        <span>تنبؤ المخاطر الأكاديمية المبكرة</span>
+                        <span>{isEn ? "Early Academic Risk Prediction" : "تنبؤ المخاطر الأكاديمية المبكرة"}</span>
                         <span className="text-xs font-medium text-slate-500 font-mono">(Cutoff Day T={cutoff_day})</span>
                     </h3>
                     <p className="text-xs text-slate-500 mt-0.5">
-                        Early Academic Risk Prediction & Decision-Path Explanations
+                        {isEn ? "Early Academic Risk Prediction & Decision-Path Explanations" : "تنبؤ المخاطر الأكاديمية والتفسيرات الإرشادية المبكرة"}
                     </p>
                 </div>
                 <div className="flex items-center gap-2">
                     <span className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold border ${badgeColor}`}>
-                        {is_at_risk ? "⚠️ At-Risk" : "✅ Normal"} • {riskPercent}%
+                        {is_at_risk ? (isEn ? "⚠️ At-Risk" : "⚠️ معرض للمخاطر") : (isEn ? "✅ Normal" : "✅ في المسار السليم")} • {riskPercent}%
                     </span>
                 </div>
             </div>
@@ -65,7 +69,11 @@ const EarlyRiskExplanationCard = ({ predictionData }) => {
                         ? "bg-slate-50 text-slate-700 border border-slate-200"
                         : "bg-amber-50 text-amber-800 border border-amber-200"
                 }`}>
-                    <p className="font-semibold">{has_sufficient_evidence ? "📋 حالة الأدلة:" : "⚠️ تنبيه نقص الأدلة:"}</p>
+                    <p className="font-semibold">
+                        {has_sufficient_evidence
+                            ? (isEn ? "📋 Evidence Status:" : "📋 حالة الأدلة:")
+                            : (isEn ? "⚠️ Insufficient Evidence Warning:" : "⚠️ تنبيه نقص الأدلة:")}
+                    </p>
                     <p className="mt-0.5">{note}</p>
                 </div>
             )}
@@ -74,10 +82,12 @@ const EarlyRiskExplanationCard = ({ predictionData }) => {
             {has_sufficient_evidence === true && explanation_available === true && explanation != null && topContributions.length > 0 ? (
                 <div className="space-y-3">
                     <div className="flex items-center justify-between text-xs text-slate-600">
-                        <span className="font-semibold text-slate-800">🔍 العوامل الأكثر تأثيراً في التنبؤ (Top Factors):</span>
+                        <span className="font-semibold text-slate-800">
+                            {isEn ? "🔍 Top Contributing Factors in Prediction:" : "🔍 العوامل الأكثر تأثيراً في التنبؤ (Top Factors):"}
+                        </span>
                         {baselineProb && (
                             <span className="text-[11px] text-slate-500 font-mono">
-                                خط الأساس (Prior): {baselineProb}%
+                                {isEn ? `Prior Baseline: ${baselineProb}%` : `خط الأساس (Prior): ${baselineProb}%`}
                             </span>
                         )}
                     </div>
@@ -89,21 +99,30 @@ const EarlyRiskExplanationCard = ({ predictionData }) => {
                             const increasesRisk = item.direction === "increases_risk" || contribVal > 0;
                             const barWidth = Math.min(100, (Math.abs(contribVal) / maxAbsContrib) * 100);
 
+                            const label = isEn
+                                ? (item.feature_label || item.feature_label_ar)
+                                : (item.feature_label_ar || item.feature_label);
+                            const subLabel = isEn ? item.feature_name : item.feature_label;
+
                             return (
                                 <div key={idx} className="p-2.5 rounded-lg border border-slate-100 bg-slate-50/70 hover:bg-slate-50 transition-colors">
                                     <div className="flex items-center justify-between text-xs mb-1.5">
                                         <div className="flex items-center gap-1.5">
                                             <span className={`inline-block w-2 h-2 rounded-full ${increasesRisk ? "bg-rose-500" : "bg-emerald-500"}`} />
-                                            <span className="font-bold text-slate-800">{item.feature_label_ar || item.feature_label}</span>
-                                            <span className="text-[10px] text-slate-500 font-mono">({item.feature_label})</span>
+                                            <span className="font-bold text-slate-800">{label}</span>
+                                            {subLabel && subLabel !== label && (
+                                                <span className="text-[10px] text-slate-500 font-mono">({subLabel})</span>
+                                            )}
                                             {item.is_actionable && (
                                                 <span className="px-1.5 py-0.5 rounded text-[9px] font-medium bg-blue-50 text-blue-700 border border-blue-200">
-                                                    قابل للتحسين
+                                                    {isEn ? "Actionable" : "قابل للتحسين"}
                                                 </span>
                                             )}
                                         </div>
                                         <span className={`font-mono font-bold text-xs ${increasesRisk ? "text-rose-600" : "text-emerald-600"}`}>
-                                            {increasesRisk ? `+${contribPercent}% مخاطر` : `-${contribPercent}% مخاطر`}
+                                            {increasesRisk
+                                                ? (isEn ? `+${contribPercent}% risk` : `+${contribPercent}% مخاطر`)
+                                                : (isEn ? `-${contribPercent}% risk` : `-${contribPercent}% مخاطر`)}
                                         </span>
                                     </div>
 
@@ -125,8 +144,8 @@ const EarlyRiskExplanationCard = ({ predictionData }) => {
 
                     <div className="flex items-center justify-between text-[11px] text-slate-400 pt-1 border-t border-slate-100">
                         <span className="flex items-center gap-1">
-                            <span className="inline-block w-2 h-2 rounded-full bg-rose-500" /> يزيد المخاطر
-                            <span className="inline-block w-2 h-2 rounded-full bg-emerald-500 ml-2" /> يقلل المخاطر
+                            <span className="inline-block w-2 h-2 rounded-full bg-rose-500" /> {isEn ? "Increases risk" : "يزيد المخاطر"}
+                            <span className="inline-block w-2 h-2 rounded-full bg-emerald-500 ms-2" /> {isEn ? "Decreases risk" : "يقلل المخاطر"}
                         </span>
                         <span className="font-mono text-[10px]">Deterministic Tree Path Decomposition</span>
                     </div>
@@ -137,3 +156,4 @@ const EarlyRiskExplanationCard = ({ predictionData }) => {
 };
 
 export default EarlyRiskExplanationCard;
+

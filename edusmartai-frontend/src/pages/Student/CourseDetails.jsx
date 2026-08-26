@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 import { BookOpen, TrendingUp, Calendar, ClipboardList, Brain, CheckCircle2 } from "lucide-react";
 import studentApi from "../../api/studentApi";
 import predictionApi from "../../api/predictionApi";
@@ -11,6 +12,7 @@ import FileUploadInput from "../../components/UI/FileUploadInput";
 import EarlyRiskExplanationCard from "../../components/UI/EarlyRiskExplanationCard";
 
 const CourseDetails = () => {
+  const { t } = useTranslation();
   const { courseId } = useParams();
   const navigate = useNavigate();
 
@@ -373,12 +375,12 @@ const CourseDetails = () => {
             </div>
             <div>
               <h3 className="text-sm font-semibold text-slate-900">
-                AI Predictions
+                {t("student.aiPredictionsTitle")}
               </h3>
             </div>
           </div>
           <p className="text-sm text-slate-500">
-            No AI predictions available yet. Your lecturer will enter your academic features to generate predictions.
+            {t("student.noPredictionsYet")}
           </p>
         </Card>
       );
@@ -405,10 +407,10 @@ const CourseDetails = () => {
               </div>
               <div>
                 <h3 className="text-sm font-semibold text-slate-900">
-                  توجيهات ومتابعة التدخل الأكاديمي
+                  {t("student.interventionsTitle")}
                 </h3>
                 <p className="text-[11px] text-slate-500">
-                  توجيهات مخصصة من مدرس المقرر لمساعدتك في تحقيق أهدافك الدراسية
+                  {t("student.interventionsSubtitle")}
                 </p>
               </div>
             </div>
@@ -418,12 +420,12 @@ const CourseDetails = () => {
                 <div key={item.id} className="border border-slate-200 bg-slate-50/50 rounded-xl p-3 text-xs space-y-1.5">
                   <div className="flex items-center justify-between">
                     <span className="font-semibold text-slate-800">
-                      {item.intervention_type === "academic_support" && "دعم أكاديمي مباشر"}
-                      {item.intervention_type === "assignment_extension" && "تمديد مهلة تسليم واجب"}
-                      {item.intervention_type === "mentoring" && "جلسة إرشاد وتوجيه"}
-                      {item.intervention_type === "study_plan" && "خطة دراسية مخصصة"}
-                      {item.intervention_type === "attendance_check" && "متابعة ومراجعة الحضور"}
-                      {item.intervention_type === "custom" && "إجراء أكاديمي مخصص"}
+                      {item.intervention_type === "academic_support" && t("lecturer.types.academic_support")}
+                      {item.intervention_type === "assignment_extension" && t("lecturer.types.assignment_extension")}
+                      {item.intervention_type === "mentoring" && t("lecturer.types.mentoring")}
+                      {item.intervention_type === "study_plan" && t("lecturer.types.study_plan")}
+                      {item.intervention_type === "attendance_check" && t("lecturer.types.attendance_check")}
+                      {item.intervention_type === "custom" && t("lecturer.types.custom")}
                     </span>
                     <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
                       item.status === "open"
@@ -432,7 +434,11 @@ const CourseDetails = () => {
                         ? "bg-blue-100 text-blue-800"
                         : "bg-emerald-100 text-emerald-800"
                     }`}>
-                      {item.status === "open" ? "مفتوح" : item.status === "in_progress" ? "قيد المتابعة" : "مكتمل"}
+                      {item.status === "open"
+                        ? t("interventions.open")
+                        : item.status === "in_progress"
+                        ? t("interventions.inProgress")
+                        : t("interventions.closed")}
                     </span>
                   </div>
 
@@ -444,7 +450,7 @@ const CourseDetails = () => {
 
                   {item.outcome && (
                     <p className="text-emerald-800 bg-emerald-50/80 p-2 rounded-lg text-[11px]">
-                      <span className="font-semibold">النتيجة: </span>
+                      <span className="font-semibold">{t("student.outcomeLabel")}: </span>
                       {item.outcome}
                     </p>
                   )}

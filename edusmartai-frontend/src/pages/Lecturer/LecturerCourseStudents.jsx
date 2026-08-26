@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 import lecturerApi from "../../api/lecturerApi";
 import predictionApi from "../../api/predictionApi";
 import interventionApi from "../../api/interventionApi";
@@ -8,6 +9,7 @@ import Button from "../../components/UI/Button";
 import EarlyRiskExplanationCard from "../../components/UI/EarlyRiskExplanationCard";
 
 const LecturerCourseStudents = () => {
+    const { t } = useTranslation();
     const { courseId } = useParams();
     const navigate = useNavigate();
 
@@ -549,7 +551,7 @@ const LecturerCourseStudents = () => {
                                 <div className="flex items-center justify-between">
                                     <h4 className="text-sm font-semibold text-slate-800 flex items-center gap-2">
                                         <span>🛡️</span>
-                                        <span>التنبؤ بالمخاطر المبكرة وتفسير النموذج</span>
+                                        <span>{t("lecturer.earlyRiskSection")}</span>
                                     </h4>
                                     <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-lg">
                                         {[14, 28, 42].map((day) => (
@@ -574,7 +576,7 @@ const LecturerCourseStudents = () => {
 
                                 {loadingEarlyRisk ? (
                                     <div className="rounded-xl border border-slate-200 bg-slate-50 p-6 text-center text-xs text-slate-500">
-                                        ⏳ جاري حساب التنبؤ بالمخاطر وتفسيرات المسار الشجري...
+                                        ⏳ {t("lecturer.calculatingRisk")}
                                     </div>
                                 ) : earlyRiskPrediction ? (
                                     <EarlyRiskExplanationCard predictionData={earlyRiskPrediction} />
@@ -586,55 +588,55 @@ const LecturerCourseStudents = () => {
                                 <div className="flex items-center justify-between">
                                     <h4 className="text-sm font-semibold text-slate-800 flex items-center gap-2">
                                         <span>📋</span>
-                                        <span>إجراءات التدخل والمتابعة الأكاديمية</span>
+                                        <span>{t("lecturer.interventionsSection")}</span>
                                     </h4>
                                     <button
                                         type="button"
                                         onClick={() => setShowNewInterventionForm(!showNewInterventionForm)}
                                         className="px-3 py-1.5 text-xs font-semibold text-white bg-primary hover:bg-primary/90 rounded-lg transition-colors shadow-sm"
                                     >
-                                        {showNewInterventionForm ? "إلغاء النموذج" : "➕ فتح تدخل جديد"}
+                                        {showNewInterventionForm ? t("lecturer.cancelForm") : `➕ ${t("lecturer.openNewIntervention")}`}
                                     </button>
                                 </div>
 
                                 {/* Create Intervention Form */}
                                 {showNewInterventionForm && (
                                     <form onSubmit={handleCreateIntervention} className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3">
-                                        <h5 className="text-xs font-bold text-slate-800">إنشاء إجراء تدخل جديد للطالب</h5>
+                                        <h5 className="text-xs font-bold text-slate-800">{t("lecturer.createNewInterventionTitle")}</h5>
                                         <div>
-                                            <label className="block text-xs font-medium text-slate-700 mb-1">نوع التدخل الأكاديمي</label>
+                                            <label className="block text-xs font-medium text-slate-700 mb-1">{t("lecturer.interventionTypeLabel")}</label>
                                             <select
                                                 value={interventionForm.intervention_type}
                                                 onChange={(e) => setInterventionForm({ ...interventionForm, intervention_type: e.target.value })}
                                                 className="w-full text-xs rounded-lg border border-slate-300 p-2 focus:ring-1 focus:ring-primary"
                                             >
-                                                <option value="academic_support">دعم أكاديمي مباشر (Academic Support)</option>
-                                                <option value="assignment_extension">تمديد مهلة تسليم واجب (Assignment Extension)</option>
-                                                <option value="mentoring">جلسة إرشاد وتوجيه (Mentoring)</option>
-                                                <option value="study_plan">خطة دراسية مخصصة (Custom Study Plan)</option>
-                                                <option value="attendance_check">متابعة ومراجعة الحضور (Attendance Review)</option>
-                                                <option value="custom">إجراء أكاديمي مخصص (Custom Action)</option>
+                                                <option value="academic_support">{t("lecturer.types.academic_support")}</option>
+                                                <option value="assignment_extension">{t("lecturer.types.assignment_extension")}</option>
+                                                <option value="mentoring">{t("lecturer.types.mentoring")}</option>
+                                                <option value="study_plan">{t("lecturer.types.study_plan")}</option>
+                                                <option value="attendance_check">{t("lecturer.types.attendance_check")}</option>
+                                                <option value="custom">{t("lecturer.types.custom")}</option>
                                             </select>
                                         </div>
 
                                         <div>
-                                            <label className="block text-xs font-medium text-slate-700 mb-1">رسالة الطالب (مرئية للطالب)</label>
+                                            <label className="block text-xs font-medium text-slate-700 mb-1">{t("lecturer.studentMessageLabel")}</label>
                                             <textarea
                                                 rows="2"
                                                 value={interventionForm.student_message}
                                                 onChange={(e) => setInterventionForm({ ...interventionForm, student_message: e.target.value })}
-                                                placeholder="اكتب التوجيه أو التوصية الأكاديمية الموجهة للطالب..."
+                                                placeholder={t("lecturer.studentMessagePlaceholder")}
                                                 className="w-full text-xs rounded-lg border border-slate-300 p-2 focus:ring-1 focus:ring-primary"
                                             />
                                         </div>
 
                                         <div>
-                                            <label className="block text-xs font-medium text-slate-700 mb-1">ملاحظة الكادر التدريسي (سرية - خاصة بالمعلم)</label>
+                                            <label className="block text-xs font-medium text-slate-700 mb-1">{t("lecturer.internalNoteLabel")}</label>
                                             <textarea
                                                 rows="2"
                                                 value={interventionForm.internal_note}
                                                 onChange={(e) => setInterventionForm({ ...interventionForm, internal_note: e.target.value })}
-                                                placeholder="ملاحظات سرية حول مستوى الطالب وأسباب التدخل..."
+                                                placeholder={t("lecturer.internalNotePlaceholder")}
                                                 className="w-full text-xs rounded-lg border border-slate-300 p-2 focus:ring-1 focus:ring-primary"
                                             />
                                         </div>
@@ -645,14 +647,14 @@ const LecturerCourseStudents = () => {
                                                 onClick={() => setShowNewInterventionForm(false)}
                                                 className="px-3 py-1.5 text-xs text-slate-600 hover:text-slate-900"
                                             >
-                                                إلغاء
+                                                {t("common.cancel")}
                                             </button>
                                             <button
                                                 type="submit"
                                                 disabled={submittingIntervention}
                                                 className="px-4 py-1.5 text-xs font-semibold text-white bg-primary hover:bg-primary/90 rounded-lg disabled:opacity-50"
                                             >
-                                                {submittingIntervention ? "جاري الحفظ..." : "حفظ وفتح التدخل"}
+                                                {submittingIntervention ? t("common.loading") : t("common.save")}
                                             </button>
                                         </div>
                                     </form>
@@ -660,19 +662,19 @@ const LecturerCourseStudents = () => {
 
                                 {/* Interventions List */}
                                 {loadingInterventions ? (
-                                    <div className="text-center py-4 text-xs text-slate-500">⏳ جاري تحميل سجل التدخلات...</div>
+                                    <div className="text-center py-4 text-xs text-slate-500">⏳ {t("common.loading")}</div>
                                 ) : interventions.length > 0 ? (
                                     <div className="space-y-2">
                                         {interventions.map((item) => (
                                             <div key={item.id} className="border border-slate-200 bg-white rounded-xl p-3 text-xs space-y-2">
                                                 <div className="flex items-center justify-between">
                                                     <span className="font-semibold text-slate-800">
-                                                        {item.intervention_type === "academic_support" && "دعم أكاديمي مباشر"}
-                                                        {item.intervention_type === "assignment_extension" && "تمديد مهلة تسليم واجب"}
-                                                        {item.intervention_type === "mentoring" && "جلسة إرشاد وتوجيه"}
-                                                        {item.intervention_type === "study_plan" && "خطة دراسية مخصصة"}
-                                                        {item.intervention_type === "attendance_check" && "متابعة ومراجعة الحضور"}
-                                                        {item.intervention_type === "custom" && "إجراء أكاديمي مخصص"}
+                                                        {item.intervention_type === "academic_support" && t("lecturer.types.academic_support")}
+                                                        {item.intervention_type === "assignment_extension" && t("lecturer.types.assignment_extension")}
+                                                        {item.intervention_type === "mentoring" && t("lecturer.types.mentoring")}
+                                                        {item.intervention_type === "study_plan" && t("lecturer.types.study_plan")}
+                                                        {item.intervention_type === "attendance_check" && t("lecturer.types.attendance_check")}
+                                                        {item.intervention_type === "custom" && t("lecturer.types.custom")}
                                                     </span>
                                                     <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
                                                         item.status === "open"
@@ -681,35 +683,39 @@ const LecturerCourseStudents = () => {
                                                             ? "bg-blue-100 text-blue-800"
                                                             : "bg-emerald-100 text-emerald-800"
                                                     }`}>
-                                                        {item.status === "open" ? "مفتوح" : item.status === "in_progress" ? "قيد المتابعة" : "مغلق ومكتمل"}
+                                                        {item.status === "open"
+                                                            ? t("interventions.open")
+                                                            : item.status === "in_progress"
+                                                            ? t("interventions.inProgress")
+                                                            : t("interventions.closed")}
                                                     </span>
                                                 </div>
 
                                                 {item.student_message && (
                                                     <p className="text-slate-600 bg-slate-50 p-2 rounded-lg text-[11px]">
-                                                        <span className="font-semibold text-slate-700">رسالة الطالب: </span>
+                                                        <span className="font-semibold text-slate-700">{t("interventions.studentMessage")}: </span>
                                                         {item.student_message}
                                                     </p>
                                                 )}
 
                                                 {item.internal_note && (
                                                     <p className="text-slate-600 bg-amber-50/60 border border-amber-100 p-2 rounded-lg text-[11px]">
-                                                        <span className="font-semibold text-amber-800">ملاحظة المعلم (خاصة): </span>
+                                                        <span className="font-semibold text-amber-800">{t("interventions.internalNote")}: </span>
                                                         {item.internal_note}
                                                     </p>
                                                 )}
 
                                                 {item.outcome && (
                                                     <p className="text-emerald-700 bg-emerald-50 p-2 rounded-lg text-[11px]">
-                                                        <span className="font-semibold">النتيجة والتوثيق: </span>
+                                                        <span className="font-semibold">{t("interventions.outcome")}: </span>
                                                         {item.outcome}
                                                     </p>
                                                 )}
 
                                                 {item.frozen_risk_score !== null && (
                                                     <div className="text-[10px] text-slate-500 flex gap-3">
-                                                        <span>درجة المخاطر المحفوظة: {((item.frozen_risk_score || 0) * 100).toFixed(1)}%</span>
-                                                        {item.frozen_cutoff_day && <span>يوم التقييم: T={item.frozen_cutoff_day}</span>}
+                                                        <span>{t("risk.probability")}: {((item.frozen_risk_score || 0) * 100).toFixed(1)}%</span>
+                                                        {item.frozen_cutoff_day && <span>{t("risk.cutoffLabel")}: T={item.frozen_cutoff_day}</span>}
                                                     </div>
                                                 )}
 
@@ -720,38 +726,36 @@ const LecturerCourseStudents = () => {
                                                             <div className="space-y-2 bg-slate-50 p-2 rounded-lg">
                                                                 <input
                                                                     type="text"
+                                                                    placeholder={t("interventions.outcomeRequired")}
                                                                     value={closeOutcome}
                                                                     onChange={(e) => setCloseOutcome(e.target.value)}
-                                                                    placeholder="اكتب نتيجة التدخل لإغلاق السجل..."
-                                                                    className="w-full text-xs rounded border border-slate-300 p-1.5"
+                                                                    className="w-full text-xs rounded border border-slate-300 p-1.5 focus:ring-1 focus:ring-primary"
                                                                 />
-                                                                <div className="flex justify-end gap-1">
+                                                                <div className="flex gap-2 justify-end">
                                                                     <button
                                                                         type="button"
-                                                                        onClick={() => setClosingId(null)}
-                                                                        className="px-2 py-1 text-[11px] text-slate-600"
+                                                                        onClick={() => { setClosingId(null); setCloseOutcome(""); }}
+                                                                        className="px-2 py-1 text-[11px] text-slate-500 hover:text-slate-800"
                                                                     >
-                                                                        إلغاء
+                                                                        {t("common.cancel")}
                                                                     </button>
                                                                     <button
                                                                         type="button"
                                                                         onClick={() => handleCloseIntervention(item.id)}
-                                                                        className="px-3 py-1 text-[11px] font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded"
+                                                                        disabled={submittingIntervention || !closeOutcome.trim()}
+                                                                        className="px-3 py-1 text-[11px] font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded disabled:opacity-50"
                                                                     >
-                                                                        تأكيد الإغلاق
+                                                                        {submittingIntervention ? t("common.loading") : t("interventions.closeIntervention")}
                                                                     </button>
                                                                 </div>
                                                             </div>
                                                         ) : (
                                                             <button
                                                                 type="button"
-                                                                onClick={() => {
-                                                                    setClosingId(item.id);
-                                                                    setCloseOutcome("");
-                                                                }}
-                                                                className="text-[11px] font-semibold text-primary hover:underline"
+                                                                onClick={() => { setClosingId(item.id); setCloseOutcome(""); }}
+                                                                className="text-[11px] text-primary hover:underline font-medium"
                                                             >
-                                                                إغلاق وتوثيق النتيجة...
+                                                                ✓ {t("interventions.closeIntervention")}
                                                             </button>
                                                         )}
                                                     </div>

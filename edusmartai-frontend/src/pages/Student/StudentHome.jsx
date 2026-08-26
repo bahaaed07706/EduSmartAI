@@ -1,13 +1,11 @@
-// src/pages/Student/StudentHome.jsx
-
 import React, { useEffect, useState, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 import {
   GraduationCap,
   Calendar,
   BookOpen,
   TrendingUp,
-  AlertTriangle,
   Building2,
 } from "lucide-react";
 import useAuth from "../../hooks/useAuth";
@@ -39,6 +37,7 @@ const cleanNullable = (value) => {
 };
 
 const StudentHome = () => {
+  const { t } = useTranslation();
   const { user } = useAuth();
   const navigate = useNavigate();
 
@@ -332,23 +331,46 @@ const StudentHome = () => {
         </div>
       </div>
 
-      {/* Network / CORS warning */}
+      {/* Network warning */}
       {networkError && (
-        <Card className="border border-amber-300 bg-amber-50/80">
-          <div className="flex items-start gap-2 text-xs text-amber-900">
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-            <p>
-              {networkError} Make sure your backend is running at{" "}
-              <span className="font-mono font-semibold">
-                http://localhost:8000
-              </span>{" "}
-              and CORS is configured.
-            </p>
-          </div>
-        </Card>
+        <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-800">
+          {networkError}
+        </div>
       )}
 
-      {/* Summary cards with matching card design */}
+      {/* Header */}
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-xl font-bold text-slate-900 sm:text-2xl">
+            {t("student.dashboardTitle")}
+          </h1>
+          <p className="text-xs text-slate-500 mt-0.5">
+            {profile?.full_name ? `${profile.full_name} ` : ""}{profile?.student_id ? `(${profile.student_id})` : ""}
+          </p>
+        </div>
+
+        {/* Semester Selector */}
+        {semesters.length > 0 && (
+          <div className="flex items-center gap-2">
+            <label className="text-xs font-medium text-slate-600">
+              {t("courses.courseDetails")}:
+            </label>
+            <select
+              value={selectedSemesterId || ""}
+              onChange={handleSemesterChange}
+              className="text-xs rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-medium text-slate-700 shadow-sm focus:outline-none focus:ring-2 focus:ring-primary/40"
+            >
+              {semesters.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.year ? `${s.name} ${s.year}` : s.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+      </div>
+
+      {/* Summary cards */}
       <div className="grid gap-4 sm:grid-cols-3">
         {/* GPA card */}
         <Card className="border border-slate-100 shadow-sm bg-white/90">
@@ -356,15 +378,15 @@ const StudentHome = () => {
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10">
               <TrendingUp className="h-5 w-5 text-primary" />
             </div>
-            <div className="text-right">
+            <div className="text-end">
               <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-slate-500">
-                Current GPA
+                {t("student.currentGpa")}
               </p>
-              <p className="mt-1 text-2xl font-semibold text-primary">
+              <p className="mt-1 text-2xl font-semibold text-primary font-mono">
                 {profile?.gpa != null ? Number(profile.gpa).toFixed(2) : "--"}
               </p>
               <p className="mt-1 text-[11px] text-slate-500">
-                Overall GPA in the system.
+                {t("student.gpaSystemDesc")}
               </p>
             </div>
           </div>
@@ -376,15 +398,15 @@ const StudentHome = () => {
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10">
               <Calendar className="h-5 w-5 text-primary" />
             </div>
-            <div className="text-right">
+            <div className="text-end">
               <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-slate-500">
-                Current Semester
+                {t("student.currentSemester")}
               </p>
               <p className="mt-1 text-base font-semibold text-slate-900">
                 {currentSemesterLabel}
               </p>
               <p className="mt-1 text-[11px] text-slate-500">
-                Active semester linked to your enrollments.
+                {t("student.currentSemesterDesc")}
               </p>
             </div>
           </div>
@@ -396,31 +418,31 @@ const StudentHome = () => {
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10">
               <BookOpen className="h-5 w-5 text-primary" />
             </div>
-            <div className="text-right">
+            <div className="text-end">
               <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-slate-500">
-                Active Courses
+                {t("student.activeCourses")}
               </p>
-              <p className="mt-1 text-2xl font-semibold text-slate-900">
+              <p className="mt-1 text-2xl font-semibold text-slate-900 font-mono">
                 {activeCoursesCount}
               </p>
               <p className="mt-1 text-[11px] text-slate-500">
-                Enrolled for the selected semester.
+                {t("student.activeCoursesDesc")}
               </p>
             </div>
           </div>
         </Card>
       </div>
 
-      {/* Courses preview section – cards styled like MyCourses */}
+      {/* Courses preview section */}
       <div className="grid gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2 border border-slate-100 shadow-sm bg-white/95">
           <div className="flex items-center justify-between mb-4">
             <div>
               <h2 className="text-sm font-semibold text-slate-900">
-                My Courses (preview)
+                {t("student.previewTitle")}
               </h2>
-            <p className="mt-1 text-[11px] text-slate-500">
-                Quick view of your courses for the selected semester.
+              <p className="mt-1 text-[11px] text-slate-500">
+                {t("student.previewDesc")}
               </p>
             </div>
             <Button
@@ -428,14 +450,14 @@ const StudentHome = () => {
               className="rounded-full text-xs px-3 py-1.5"
               onClick={() => navigate("/student/courses")}
             >
-              View all
+              {t("common.viewAll")}
             </Button>
           </div>
 
           {filteredCourses.length === 0 ? (
             <div className="flex items-center justify-center py-6">
               <p className="text-sm text-slate-500">
-                You have no courses in the selected semester.
+                {t("student.noCoursesInSemester")}
               </p>
             </div>
           ) : (
@@ -450,57 +472,40 @@ const StudentHome = () => {
                   (course.department_id != null
                     ? `Dept #${course.department_id}`
                     : null);
+                const lecturerName = cleanNullable(course.lecturer_name);
 
                 return (
-                  <Card
+                  <div
                     key={course.id}
-                    className="flex flex-col justify-between border border-slate-100 shadow-sm hover:shadow-lg hover:border-primary/30 hover:-translate-y-0.5 transition-all cursor-pointer bg-white/90"
-                    onClick={() =>
-                      navigate(`/student/courses/${course.id}`)
-                    }
+                    onClick={() => navigate(`/student/courses/${course.id}`)}
+                    className="group cursor-pointer rounded-xl border border-slate-100 bg-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md"
                   >
-                    <div className="space-y-2">
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="flex items-center gap-2">
-                          <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-primary/10">
-                            <BookOpen className="h-4 w-4 text-primary" />
-                          </div>
-                          <div>
-                            <p className="text-[10px] font-semibold text-primary-700 tracking-[0.12em] uppercase">
-                              {courseCode}
-                            </p>
-                            <p className="text-sm font-semibold text-slate-900 line-clamp-2">
-                              {courseName}
-                            </p>
-                          </div>
-                        </div>
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <span className="inline-block rounded-md bg-primary/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-primary">
+                          {courseCode}
+                        </span>
+                        <h3 className="mt-1.5 text-sm font-semibold text-slate-800 group-hover:text-primary">
+                          {courseName}
+                        </h3>
                       </div>
+                    </div>
 
+                    <div className="mt-3 flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
                       {departmentName && (
-                        <div className="flex items-center gap-1.5 text-[11px] text-slate-600">
-                          <Building2 className="h-3.5 w-3.5 text-slate-500" />
-                          <span className="font-medium">Department:</span>
-                          <span className="truncate">{departmentName}</span>
-                        </div>
+                        <span className="flex items-center gap-1">
+                          <Building2 className="h-3 w-3" />
+                          {departmentName}
+                        </span>
+                      )}
+                      {lecturerName && (
+                        <span className="flex items-center gap-1">
+                          <GraduationCap className="h-3 w-3" />
+                          {lecturerName}
+                        </span>
                       )}
                     </div>
-
-                    <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-2">
-                      <span className="text-[11px] text-slate-500">
-                        Course ID: #{course.id}
-                      </span>
-                      <Button
-                        size="sm"
-                        className="rounded-full text-[11px] px-3 py-1"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          navigate(`/student/courses/${course.id}`);
-                        }}
-                      >
-                        View details
-                      </Button>
-                    </div>
-                  </Card>
+                  </div>
                 );
               })}
             </div>

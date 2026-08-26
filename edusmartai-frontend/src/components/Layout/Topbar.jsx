@@ -1,10 +1,13 @@
 // src/components/Layout/Topbar.jsx
 import React, { useState, useCallback } from "react";
+import { useTranslation } from "react-i18next";
 import useAuth from "../../hooks/useAuth";
 import useNotifications from "../../hooks/useNotifications";
 import NotificationDropdown from "./NotificationDropdown";
+import LanguageSwitcher from "../UI/LanguageSwitcher";
 
 const Topbar = () => {
+  const { t } = useTranslation();
   const { user, logout } = useAuth();
   const {
     notifications,
@@ -40,19 +43,17 @@ const Topbar = () => {
 
   const roleLabel =
     user?.role === "admin"
-      ? "Admin"
+      ? t("roles.admin")
       : user?.role === "lecturer"
-      ? "Lecturer"
+      ? t("roles.lecturer")
       : user?.role === "student"
-      ? "Student"
+      ? t("roles.student")
       : "";
 
   return (
     <header className="relative flex h-16 items-center justify-between border-b border-slate-200 bg-white/95 px-4 shadow-sm sm:px-6">
       <div className="flex items-center gap-3">
-        {/* axe: text-primary on bg-primary/10 measured 4.18:1 (needs 4.5).
-            primary-700 on the same tint clears AA. Decorative mark — hidden
-            from assistive tech since the app name is already announced. */}
+        {/* Decorative mark */}
         <div
           aria-hidden="true"
           className="hidden sm:flex h-8 w-8 items-center justify-center rounded-xl bg-primary/10 text-sm font-semibold text-primary-700"
@@ -61,18 +62,20 @@ const Topbar = () => {
         </div>
         <div>
           <h1 className="text-sm font-semibold text-slate-800 sm:text-base">
-            Welcome{user ? `, ${user.name}` : ""} 👋
+            {t("nav.welcome")}{user ? `, ${user.name}` : ""} 👋
           </h1>
           {roleLabel && (
             <p className="text-[11px] text-slate-500">
-              Logged in as{" "}
-              <span className="font-medium lowercase">{roleLabel}</span>
+              {t("nav.loggedInAs")}{" "}
+              <span className="font-medium">{roleLabel}</span>
             </p>
           )}
         </div>
       </div>
 
-      <div className="flex items-center gap-4">
+      <div className="flex items-center gap-3">
+        <LanguageSwitcher />
+
         {showNotifications && (
           <div className="relative">
             <button
@@ -80,8 +83,8 @@ const Topbar = () => {
               type="button"
               aria-label={
                 unreadCount > 0
-                  ? `Notifications, ${unreadCount} unread`
-                  : "Notifications"
+                  ? `${t("nav.notifications")}, ${unreadCount}`
+                  : t("nav.notifications")
               }
               aria-expanded={isNotifOpen}
               className="relative flex h-9 w-9 items-center justify-center rounded-full border border-slate-200 bg-white hover:bg-slate-50 transition focus:outline-none focus:ring-2 focus:ring-primary/40"
@@ -125,7 +128,7 @@ const Topbar = () => {
             onClick={logout}
             className="text-sm font-medium text-primary border border-primary px-3 py-1.5 rounded-lg hover:bg-primary hover:text-white transition"
           >
-            Logout
+            {t("nav.logout")}
           </button>
         )}
       </div>
@@ -134,3 +137,4 @@ const Topbar = () => {
 };
 
 export default Topbar;
+

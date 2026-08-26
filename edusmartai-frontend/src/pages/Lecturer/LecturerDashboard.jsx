@@ -1,6 +1,7 @@
 // src/pages/Lecturer/LecturerDashboard.jsx
 import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 import {
   BookOpen,
   CalendarDays,
@@ -14,6 +15,7 @@ import Card from "../../components/UI/Card";
 import Button from "../../components/UI/Button";
 
 const LecturerDashboard = () => {
+  const { t } = useTranslation();
   const navigate = useNavigate();
 
   const [profile, setProfile] = useState(null);
@@ -54,14 +56,14 @@ const LecturerDashboard = () => {
         setCourses(Array.isArray(coursesRes) ? coursesRes : []);
       } catch (e) {
         console.error("Failed to load lecturer dashboard data", e);
-        setError("Failed to load dashboard data.");
+        setError(t("common.error"));
       } finally {
         setLoading(false);
       }
     };
 
     load();
-  }, []);
+  }, [t]);
 
   const totalCourses = courses.length;
   const hasCurrentSemester = currentSemester && currentSemester.id;
@@ -76,13 +78,12 @@ const LecturerDashboard = () => {
     ? currentSemester.year
       ? `${currentSemester.name} ${currentSemester.year}`
       : currentSemester.name
-    : "Not detected";
+    : "--";
 
-  const firstName = profile?.name?.split(" ")[0] ?? "Lecturer";
+  const firstName = profile?.name?.split(" ")[0] ?? t("roles.lecturer");
   const initial = profile?.name?.[0]?.toUpperCase() ?? "L";
 
-  // ---------- Loading state ----------
-
+  // Loading state
   if (loading && !profile && totalCourses === 0) {
     return (
       <div className="min-h-[calc(100vh-64px)] bg-gradient-to-b from-slate-50 via-slate-50 to-slate-100 flex items-center justify-center">
@@ -90,13 +91,11 @@ const LecturerDashboard = () => {
           <div className="flex h-10 w-10 items-center justify-center rounded-full bg-white shadow-sm">
             <Loader2 className="h-5 w-5 animate-spin text-slate-500" />
           </div>
-          <p className="text-sm text-slate-500">Loading your dashboard...</p>
+          <p className="text-sm text-slate-500">{t("common.loading")}</p>
         </div>
       </div>
     );
   }
-
-  // ---------- Main render ----------
 
   return (
     <div className="min-h-[calc(100vh-64px)] bg-gradient-to-b from-slate-50 via-slate-50 to-slate-100">
@@ -109,10 +108,10 @@ const LecturerDashboard = () => {
             </div>
             <div>
               <h2 className="text-2xl md:text-3xl font-semibold text-slate-900">
-                Welcome back, {firstName}
+                {t("lecturer.welcomeBack")}, {firstName}
               </h2>
               <p className="text-xs md:text-sm text-slate-500 mt-1">
-                Here&apos;s a quick snapshot of your teaching activity.
+                {t("lecturer.snapshot")}
               </p>
             </div>
           </div>
@@ -126,7 +125,7 @@ const LecturerDashboard = () => {
               onClick={() => navigate("/lecturer/courses")}
             >
               <BookOpen className="h-4 w-4" />
-              <span>Go to My Courses</span>
+              <span>{t("lecturer.goToCourses")}</span>
               <ArrowRight className="h-4 w-4" />
             </Button>
             <Button
@@ -136,7 +135,7 @@ const LecturerDashboard = () => {
               onClick={() => navigate("/lecturer/profile")}
             >
               <User className="h-4 w-4" />
-              <span>View Profile</span>
+              <span>{t("lecturer.viewProfile")}</span>
             </Button>
           </div>
         </div>
@@ -154,7 +153,7 @@ const LecturerDashboard = () => {
             <div className="relative space-y-2">
               <div className="flex items-center justify-between">
                 <p className="text-[11px] uppercase tracking-wide text-slate-500">
-                  Total Courses
+                  {t("lecturer.totalCourses")}
                 </p>
                 <div className="flex h-7 w-7 items-center justify-center rounded-xl bg-primary/10 text-primary">
                   <Layers className="h-3.5 w-3.5" />
@@ -164,7 +163,7 @@ const LecturerDashboard = () => {
                 {totalCourses}
               </p>
               <p className="text-[11px] text-slate-500">
-                All courses assigned to you in the system.
+                {t("lecturer.allCoursesAssigned")}
               </p>
             </div>
           </Card>
@@ -174,7 +173,7 @@ const LecturerDashboard = () => {
             <div className="relative space-y-2">
               <div className="flex items-center justify-between">
                 <p className="text-[11px] uppercase tracking-wide text-slate-500">
-                  Current Semester
+                  {t("lecturer.currentSemester")}
                 </p>
                 <div className="flex h-7 w-7 items-center justify-center rounded-xl bg-sky-50 text-sky-600">
                   <CalendarDays className="h-3.5 w-3.5" />
@@ -184,7 +183,7 @@ const LecturerDashboard = () => {
                 {semesterLabel}
               </p>
               <p className="text-[11px] text-slate-500">
-                Based on semester dates linked to your courses.
+                {t("student.currentSemesterDesc")}
               </p>
             </div>
           </Card>
@@ -194,7 +193,7 @@ const LecturerDashboard = () => {
             <div className="relative space-y-2">
               <div className="flex items-center justify-between">
                 <p className="text-[11px] uppercase tracking-wide text-slate-500">
-                  Courses this Semester
+                  {t("lecturer.coursesThisSemester")}
                 </p>
                 <div className="flex h-7 w-7 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
                   <BookOpen className="h-3.5 w-3.5" />
@@ -204,51 +203,30 @@ const LecturerDashboard = () => {
                 {currentSemesterCoursesCount}
               </p>
               <p className="text-[11px] text-slate-500">
-                Your teaching load for the active semester.
+                {t("lecturer.teachingLoad")}
               </p>
             </div>
           </Card>
         </div>
 
-        {/* Lower section: quick help + current semester courses */}
+        {/* Lower section */}
         <div className="grid gap-4 lg:grid-cols-3">
-          {/* Quick guidance card */}
           <Card className="lg:col-span-1 bg-white/90 backdrop-blur-sm border border-slate-100">
             <h3 className="text-sm font-semibold text-slate-800 mb-2">
-              Getting things done
+              {t("lecturer.gettingThingsDone")}
             </h3>
             <p className="text-xs text-slate-600 leading-relaxed">
-              Use the sidebar and course pages to:
+              {t("lecturer.guidanceIntro")}
             </p>
-            <ul className="mt-2 space-y-1.5 text-xs text-slate-600">
-              <li>
-                • Set up{" "}
-                <span className="font-semibold">assignments, quizzes</span> and{" "}
-                <span className="font-semibold">projects</span>.
-              </li>
-              <li>
-                • Record{" "}
-                <span className="font-semibold">attendance</span> for each
-                session.
-              </li>
-              <li>
-                • Enter and review{" "}
-                <span className="font-semibold">grades</span> for your students.
-              </li>
-              <li>• Share course materials like slides and notes.</li>
-            </ul>
             <p className="mt-3 text-[11px] text-slate-500">
-              Tip: Open a course from{" "}
-              <span className="font-semibold">My Courses</span> to manage
-              everything related to it from one place.
+              {t("lecturer.manageTip")}
             </p>
           </Card>
 
-          {/* Current semester courses list */}
           <Card className="lg:col-span-2 bg-white/90 backdrop-blur-sm border border-slate-100">
             <div className="flex items-center justify-between mb-2">
               <h3 className="text-sm font-semibold text-slate-800">
-                Courses this semester
+                {t("lecturer.coursesThisSemester")}
               </h3>
               <Button
                 variant="ghost"
@@ -257,29 +235,28 @@ const LecturerDashboard = () => {
                 type="button"
                 onClick={() => navigate("/lecturer/courses")}
               >
-                View all
+                {t("common.viewAll")}
                 <ArrowRight className="h-3.5 w-3.5" />
               </Button>
             </div>
 
             {currentSemesterCoursesCount === 0 ? (
               <p className="text-xs text-slate-500">
-                No active courses detected for the current semester, or the
-                semester is not configured yet.
+                {t("lecturer.noActiveCourses")}
               </p>
             ) : (
               <div className="mt-1 max-h-72 overflow-auto rounded-lg border border-slate-100">
                 <table className="min-w-full text-xs">
                   <thead className="bg-slate-50 text-slate-500">
                     <tr>
-                      <th className="text-left py-1.5 px-2">Course</th>
-                      <th className="text-left py-1.5 px-2 hidden sm:table-cell">
-                        Code
+                      <th className="text-start py-1.5 px-2">{t("courses.name")}</th>
+                      <th className="text-start py-1.5 px-2 hidden sm:table-cell">
+                        {t("courses.code")}
                       </th>
-                      <th className="text-left py-1.5 px-2 hidden md:table-cell">
-                        Department
+                      <th className="text-start py-1.5 px-2 hidden md:table-cell">
+                        {t("courses.department")}
                       </th>
-                      <th className="text-right py-1.5 px-2">Actions</th>
+                      <th className="text-end py-1.5 px-2">{t("common.actions")}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -302,7 +279,7 @@ const LecturerDashboard = () => {
                               ? `Dept #${c.department_id}`
                               : "—")}
                         </td>
-                        <td className="py-1.5 px-2 text-right">
+                        <td className="py-1.5 px-2 text-end">
                           <button
                             type="button"
                             onClick={() =>
@@ -310,7 +287,7 @@ const LecturerDashboard = () => {
                             }
                             className="inline-flex items-center gap-1 rounded-full border border-slate-200 px-2 py-0.5 text-[11px] font-medium text-slate-700 hover:border-primary/40 hover:text-primary"
                           >
-                            Open
+                            {t("common.open")}
                             <ArrowRight className="h-3 w-3" />
                           </button>
                         </td>
@@ -328,3 +305,4 @@ const LecturerDashboard = () => {
 };
 
 export default LecturerDashboard;
+
