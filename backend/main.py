@@ -87,14 +87,27 @@ _DEFAULT_LIMIT = (300, 60)  # everything else: 300 requests/minute
 # under pytest; always on in a deployed environment.
 RATE_LIMIT_ENABLED = os.getenv("RATE_LIMIT_ENABLED", "1").strip().lower() not in {"0", "false", "no"}
 
+# Number of trusted reverse proxy hops in front of the application (default: 1 for Render/single proxy).
+NUM_TRUSTED_PROXIES = int(os.getenv("NUM_TRUSTED_PROXIES", "1"))
+
 _hits: dict = defaultdict(deque)
 
 
 def _client_key(request: Request) -> str:
-    """Identify the caller, trusting the platform proxy's forwarded header."""
+    """Identify caller IP safely behind reverse proxies (e.g. Render).
+
+    Reverse proxies append the connecting client's IP to the end of the
+    X-Forwarded-For header chain. The left-most entries can be spoofed by
+    untrusted clients prepending arbitrary IPs. Selecting the IP added by the
+    trusted proxy hop (the right-most entry for a single proxy) prevents header
+    rotation attacks while preserving direct-client fallback when unproxied.
+    """
     forwarded = request.headers.get("x-forwarded-for", "")
     if forwarded:
-        return forwarded.split(",")[0].strip()
+        ips = [ip.strip() for ip in forwarded.split(",") if ip.strip()]
+        if ips:
+            idx = -min(NUM_TRUSTED_PROXIES, len(ips))
+            return ips[idx]
     return request.client.host if request.client else "unknown"
 
 

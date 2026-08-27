@@ -79,3 +79,27 @@ def test_readiness_reports_dependency_checks(client):
     # No filesystem path, version, or config value may leak from this endpoint.
     for leak in ("Saved_Models", "sqlite", "postgres", "JWT", "password", "uploads"):
         assert leak.lower() not in r.text.lower()
+
+
+def test_spoofed_rotating_x_forwarded_for_cannot_bypass_rate_limit(client, admin, limiter_on):
+    """Client-supplied XFF header rotation must not yield fresh quota.
+
+    A client prepending spoofed IPs into X-Forwarded-For before the reverse
+    proxy appends the real client IP cannot bypass the rate limit.
+    """
+    limit = main.RATE_LIMITS["/api/v1/auth/login"][0]
+    body = {"email": admin.email, "password": "definitely-wrong"}
+    real_client_ip = "203.0.113.50"
+
+    # Exhaust quota using rotating prepended spoofed IPs but constant proxy-appended IP
+    for i in range(limit):
+        spoofed_header = f"198.51.100.{i + 1}, {real_client_ip}"
+        r = client.post("/api/v1/auth/login", json=body, headers={"X-Forwarded-For": spoofed_header})
+        assert r.status_code == 401, f"attempt {i + 1} returned {r.status_code}"
+
+    # The (limit + 1)th request with another spoofed prepended IP must be blocked (429)
+    blocked_header = f"198.51.100.999, {real_client_ip}"
+    blocked = client.post("/api/v1/auth/login", json=body, headers={"X-Forwarded-For": blocked_header})
+    assert blocked.status_code == 429
+    assert "Retry-After" in blocked.headers
+
