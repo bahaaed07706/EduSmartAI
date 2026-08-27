@@ -23,6 +23,10 @@ from utils.audit import audit_log_event
 import models
 import schemas
 
+import logging
+
+logger = logging.getLogger("edusmart.interventions")
+
 router = APIRouter(prefix="/interventions", tags=["Interventions"])
 
 VALID_INTERVENTION_TYPES = {
@@ -87,6 +91,7 @@ def _serialize_staff_intervention(intervention: models.Intervention, db: Session
         "frozen_cutoff_day": intervention.frozen_cutoff_day,
         "frozen_features_snapshot": features_json,
         "frozen_explanation_snapshot": explanation_json,
+        "snapshot_status": getattr(intervention, "snapshot_status", None) or ("valid" if intervention.frozen_risk_score is not None else "unavailable"),
         "created_at": intervention.created_at,
         "updated_at": intervention.updated_at,
     }
@@ -168,6 +173,7 @@ def create_intervention(
     frozen_risk_level = None
     frozen_features_str = None
     frozen_explanation_str = None
+    snapshot_status = "valid"
 
     try:
         from routes.prediction_routes import early_risk_pipelines, early_risk_features, MODELS_DIR
@@ -221,9 +227,47 @@ def create_intervention(
             if metadata.get("has_assessment_opportunity"):
                 exp_res = explain_prediction(pipeline, df_features, top_k=5)
                 frozen_explanation_str = json.dumps(exp_res)
-    except Exception:
-        # Model snapshot best effort if models are not present or test environment
-        pass
+        else:
+            snapshot_status = "unavailable"
+            logger.info(
+                "ML model files for T%s unavailable for intervention snapshot (student_id=%s, course_id=%s)",
+                cutoff_day, payload.student_id, payload.course_id
+            )
+            audit_log_event(
+                event_type="INTERVENTION_SNAPSHOT_DEGRADED",
+                user_id=current_user.id,
+                role=current_user.role,
+                resource="intervention",
+                action="snapshot",
+                status="degraded",
+                details={
+                    "student_id": payload.student_id,
+                    "course_id": payload.course_id,
+                    "cutoff_day": cutoff_day,
+                    "reason": f"Model pipeline T{cutoff_day} unavailable",
+                },
+            )
+    except Exception as e:
+        snapshot_status = "degraded"
+        err_type = type(e).__name__
+        logger.warning(
+            "Intervention ML snapshot computation failed (student_id=%s, course_id=%s): %s",
+            payload.student_id, payload.course_id, err_type
+        )
+        audit_log_event(
+            event_type="INTERVENTION_SNAPSHOT_DEGRADED",
+            user_id=current_user.id,
+            role=current_user.role,
+            resource="intervention",
+            action="snapshot",
+            status="degraded",
+            details={
+                "student_id": payload.student_id,
+                "course_id": payload.course_id,
+                "cutoff_day": cutoff_day,
+                "error_type": err_type,
+            },
+        )
 
     now = datetime.utcnow()
     new_intervention = models.Intervention(
@@ -242,6 +286,7 @@ def create_intervention(
         frozen_cutoff_day=cutoff_day,
         frozen_features_snapshot=frozen_features_str,
         frozen_explanation_snapshot=frozen_explanation_str,
+        snapshot_status=snapshot_status,
         created_at=now,
         updated_at=now,
     )
@@ -256,13 +301,14 @@ def create_intervention(
         role=current_user.role,
         resource="intervention",
         action="create",
-        status="success",
+        status="success" if snapshot_status == "valid" else "degraded",
         details={
             "intervention_id": new_intervention.id,
             "student_id": payload.student_id,
             "course_id": payload.course_id,
             "intervention_type": payload.intervention_type,
             "frozen_risk_level": frozen_risk_level,
+            "snapshot_status": snapshot_status,
         },
     )
 

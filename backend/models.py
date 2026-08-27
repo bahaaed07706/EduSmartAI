@@ -419,6 +419,7 @@ class Intervention(Base):
     frozen_cutoff_day = Column(Integer, nullable=True)
     frozen_features_snapshot = Column(Text, nullable=True)  # JSON string
     frozen_explanation_snapshot = Column(Text, nullable=True)  # JSON string
+    snapshot_status = Column(String(20), nullable=True)  # valid | degraded | unavailable
 
     created_at = Column(DateTime, server_default=func.now())
     updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())

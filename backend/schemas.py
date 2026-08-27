@@ -481,6 +481,7 @@ class InterventionStaffResponse(BaseModel):
     frozen_cutoff_day: Optional[int] = None
     frozen_features_snapshot: Optional[Any] = None
     frozen_explanation_snapshot: Optional[Any] = None
+    snapshot_status: Optional[str] = None
     created_at: datetime
     updated_at: Optional[datetime] = None
 

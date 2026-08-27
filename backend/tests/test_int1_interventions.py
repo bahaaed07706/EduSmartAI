@@ -542,3 +542,210 @@ def test_migration_idempotency_preserves_interventions(tmp_path: Path):
     row = cur.execute("SELECT internal_note, status FROM interventions WHERE id = 1").fetchone()
     assert row == ("Preserved intervention", "open")
     conn.close()
+
+
+def test_p1_3_snapshot_failure_is_visible_not_silent(client: TestClient, session_factory, monkeypatch):
+    """P1-3: When ML snapshot computation fails, creation returns 201 with explicit snapshot_status='degraded'."""
+    with session_factory() as db_session:
+        lecturer = models.User(name="Dr. Fail", email="fail@test.com", password_hash=hash_password("p"), role="lecturer")
+        student = models.User(name="Student Fail", email="sfail@test.com", password_hash=hash_password("p"), role="student")
+        course = models.Course(name="Math 101", code="MATH101", credit_hours=3)
+        db_session.add_all([lecturer, student, course])
+        db_session.commit()
+
+        course.lecturer_id = lecturer.id
+        db_session.add(models.Enrollment(student_id=student.id, course_id=course.id, status="active"))
+        db_session.commit()
+
+        lec_id = lecturer.id
+        stu_id = student.id
+        crs_id = course.id
+
+    token = _get_token(lec_id, "lecturer")
+
+    # Force a failure during feature generation to simulate pipeline runtime error
+    def broken_build_features(*args, **kwargs):
+        raise RuntimeError("Simulated ML Feature Extraction Pipeline Failure")
+
+    monkeypatch.setattr("ml.early_risk_features.build_features_for_student_db", broken_build_features)
+
+    payload = {
+        "student_id": stu_id,
+        "course_id": crs_id,
+        "intervention_type": "academic_support",
+        "internal_note": "Testing ML snapshot failure visibility.",
+        "cutoff_day": 42,
+    }
+
+    res = client.post(
+        "/api/v1/interventions",
+        json=payload,
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert res.status_code == 201, res.text
+    data = res.json()
+    # Snapshot failure is explicit and observable, not silent
+    assert data["snapshot_status"] in ("degraded", "unavailable")
+    assert data["frozen_risk_score"] is None
+    assert data["frozen_risk_level"] is None
+    assert data["frozen_features_snapshot"] is None
+
+
+def test_p1_3_client_cannot_inject_frozen_fields(client: TestClient, session_factory):
+    """P1-3: Client payload cannot inject or override server-owned frozen risk/explanation fields."""
+    with session_factory() as db_session:
+        lecturer = models.User(name="Dr. Inject", email="inject@test.com", password_hash=hash_password("p"), role="lecturer")
+        student = models.User(name="Student Inject", email="sinject@test.com", password_hash=hash_password("p"), role="student")
+        course = models.Course(name="Physics 101", code="PHY101", credit_hours=3)
+        db_session.add_all([lecturer, student, course])
+        db_session.commit()
+
+        course.lecturer_id = lecturer.id
+        db_session.add(models.Enrollment(student_id=student.id, course_id=course.id, status="active"))
+        db_session.commit()
+
+        lec_id = lecturer.id
+        stu_id = student.id
+        crs_id = course.id
+
+    token = _get_token(lec_id, "lecturer")
+
+    payload = {
+        "student_id": stu_id,
+        "course_id": crs_id,
+        "intervention_type": "study_plan",
+        "internal_note": "Testing client override prevention.",
+        "cutoff_day": 42,
+        "frozen_risk_score": 0.0,
+        "frozen_risk_level": "LOW_CLIENT_SPOOFED",
+        "snapshot_status": "valid_fake",
+        "frozen_features_snapshot": {"spoofed": True},
+        "frozen_explanation_snapshot": {"spoofed": True},
+    }
+
+    res = client.post(
+        "/api/v1/interventions",
+        json=payload,
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert res.status_code == 201, res.text
+    data = res.json()
+    assert data["frozen_risk_level"] != "LOW_CLIENT_SPOOFED"
+    assert data["snapshot_status"] != "valid_fake"
+    assert data["frozen_features_snapshot"] != {"spoofed": True}
+    assert data["frozen_explanation_snapshot"] != {"spoofed": True}
+
+
+def test_p1_3_student_projection_exposes_no_private_or_frozen_staff_evidence(client: TestClient, session_factory):
+    """P1-3: Student projection strictly excludes internal notes, creator ID, and raw/frozen ML evidence."""
+    with session_factory() as db_session:
+        lecturer = models.User(name="Dr. Privacy", email="priv@test.com", password_hash=hash_password("p"), role="lecturer")
+        student = models.User(name="Student Priv", email="spriv@test.com", password_hash=hash_password("p"), role="student")
+        course = models.Course(name="Ethics 101", code="ETH101", credit_hours=3)
+        db_session.add_all([lecturer, student, course])
+        db_session.commit()
+
+        course.lecturer_id = lecturer.id
+        db_session.add(models.Enrollment(student_id=student.id, course_id=course.id, status="active"))
+        db_session.commit()
+
+        interv = models.Intervention(
+            student_id=student.id,
+            course_id=course.id,
+            created_by=lecturer.id,
+            intervention_type="academic_support",
+            internal_note="Private staff note about student performance.",
+            student_message="Shared student encouragement message.",
+            status="open",
+            frozen_risk_score=0.85,
+            frozen_risk_level="High",
+            frozen_cutoff_day=42,
+            frozen_features_snapshot='{"Days_Active": 3}',
+            frozen_explanation_snapshot='{"top_features": ["Days_Active"]}',
+            snapshot_status="valid",
+        )
+        db_session.add(interv)
+        db_session.commit()
+
+        stu_id = student.id
+        int_id = interv.id
+
+    student_token = _get_token(stu_id, "student")
+
+    res = client.get(
+        f"/api/v1/interventions/{int_id}",
+        headers={"Authorization": f"Bearer {student_token}"},
+    )
+    assert res.status_code == 200, res.text
+    data = res.json()
+
+    # Verify student projection fields
+    assert data["student_message"] == "Shared student encouragement message."
+    assert "internal_note" not in data
+    assert "created_by" not in data
+    assert "frozen_risk_score" not in data
+    assert "frozen_risk_level" not in data
+    assert "frozen_features_snapshot" not in data
+    assert "frozen_explanation_snapshot" not in data
+    assert "snapshot_status" not in data
+
+
+def test_p1_3_legacy_row_resolution_with_and_without_frozen_evidence(client: TestClient, session_factory):
+    """P1-3: Legacy NULL rows resolve to 'valid' if frozen_risk_score exists, or 'unavailable' if absent (never false 'valid')."""
+    with session_factory() as db_session:
+        lecturer = models.User(name="Dr. Legacy", email="legacy@test.com", password_hash=hash_password("p"), role="lecturer")
+        student = models.User(name="Student Legacy", email="slegacy@test.com", password_hash=hash_password("p"), role="student")
+        course = models.Course(name="History 101", code="HIS101", credit_hours=3)
+        db_session.add_all([lecturer, student, course])
+        db_session.commit()
+
+        course.lecturer_id = lecturer.id
+        db_session.add(models.Enrollment(student_id=student.id, course_id=course.id, status="active"))
+        db_session.commit()
+
+        # Legacy row 1: HAS frozen evidence, snapshot_status is NULL
+        interv_with_evidence = models.Intervention(
+            student_id=student.id,
+            course_id=course.id,
+            created_by=lecturer.id,
+            intervention_type="academic_support",
+            internal_note="Legacy with evidence",
+            status="open",
+            frozen_risk_score=0.75,
+            frozen_risk_level="High",
+            frozen_cutoff_day=42,
+            snapshot_status=None,
+        )
+        # Legacy row 2: NO frozen evidence, snapshot_status is NULL
+        interv_without_evidence = models.Intervention(
+            student_id=student.id,
+            course_id=course.id,
+            created_by=lecturer.id,
+            intervention_type="academic_support",
+            internal_note="Legacy without evidence",
+            status="open",
+            frozen_risk_score=None,
+            frozen_risk_level=None,
+            frozen_cutoff_day=42,
+            snapshot_status=None,
+        )
+        db_session.add_all([interv_with_evidence, interv_without_evidence])
+        db_session.commit()
+
+        lec_id = lecturer.id
+        id_with = interv_with_evidence.id
+        id_without = interv_without_evidence.id
+
+    token = _get_token(lec_id, "lecturer")
+
+    # Staff fetches row 1 (with evidence): must resolve to 'valid'
+    res1 = client.get(f"/api/v1/interventions/{id_with}", headers={"Authorization": f"Bearer {token}"})
+    assert res1.status_code == 200, res1.text
+    assert res1.json()["snapshot_status"] == "valid"
+
+    # Staff fetches row 2 (without evidence): must resolve to 'unavailable', NEVER false 'valid'
+    res2 = client.get(f"/api/v1/interventions/{id_without}", headers={"Authorization": f"Bearer {token}"})
+    assert res2.status_code == 200, res2.text
+    assert res2.json()["snapshot_status"] == "unavailable"
+
+
