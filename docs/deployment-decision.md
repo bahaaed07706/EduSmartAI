@@ -83,8 +83,8 @@ The two halves have genuinely different needs, so they are hosted differently.
 
 ```
 React static bundle  ──HTTPS──>  FastAPI web service  ──>  Postgres (managed)
-     (Vercel)                     (Render Web Service) ──>  Persistent disk
-                                                              (uploads)
+     (Vercel)                     (Render Web Service) ──>  S3 Object Storage
+                                                               (uploads)
 ```
 
 **Frontend on Vercel.** The build output is a 4.2 MB static bundle with no
@@ -93,8 +93,8 @@ CDN is for. Vercel also gives per-branch preview deployments for free, which is
 useful for reviewing UI changes before merge. Config:
 `edusmartai-frontend/vercel.json`.
 
-**Backend on Render.** Long-lived service, persistent disk, managed Postgres.
-Rationale in one sentence: **the API writes to disk and holds a 14 MB model in
+**Backend on Render.** Long-lived service, S3 object storage (`STORAGE_BACKEND=s3`), managed Postgres.
+Rationale in one sentence: **the API writes to database/storage and holds a 14 MB model in
 memory, so it needs a persistent server, not a serverless function.** Config:
 `render.yaml`.
 
@@ -117,7 +117,7 @@ Designed for live demos, evaluator testing, and ephemeral cloud instances (e.g.,
 ### 2. Durable Production Profile (Enterprise / Live Operations)
 Designed for real educational institutions with persistent academic records, student submissions, and audit logging:
 - **Database**: Managed PostgreSQL instance (`DATABASE_URL=postgresql+psycopg://user:pass@host:5432/dbname`).
-- **File Storage**: Durable Object Storage (`STORAGE_BACKEND=s3` with S3/R2/Supabase credentials) or platform Persistent Volume.
+- **File Storage**: Durable Object Storage (`STORAGE_BACKEND=s3` with `S3_BUCKET_NAME`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_REGION`, and optional `S3_ENDPOINT_URL`). Local filesystem storage is prohibited when `APP_MODE=production`.
 - **Demo Reset**: Strictly prohibited (`DEMO_RESET_ON_BOOT=false`, `APP_MODE=production`). The application will fail-fast at boot if a destructive reset is attempted in production.
 - **CORS & Headers**: Strict origin matching (`CORS_ORIGINS=https://app.edusmartai.com`), HSTS headers, and disabled `/docs` endpoints.
 - **Security**: Mandatory strong `JWT_SECRET` (>= 16 chars) and durable token revocation persistence in the `revoked_tokens` database table.
@@ -134,11 +134,12 @@ Designed for real educational institutions with persistent academic records, stu
 | `DEMO_RESET_ON_BOOT` | Optional (`true`) | **Must be `false`** | Triggers synthetic data wipe/reseed on container boot. |
 | `JWT_SECRET` | **Required** | **Required** | High-entropy signing secret (>= 16 characters). |
 | `CORS_ORIGINS` | **Required** | **Required** | Comma-separated list of exact allowed frontend domains. |
-| `STORAGE_BACKEND` | Optional (`local`) | `s3` or `local` | Storage driver (`local` for filesystem/volume, `s3` for object storage). |
-| `S3_BUCKET_NAME` | N/A | When using `STORAGE_BACKEND=s3` | Destination bucket for durable uploads. |
-| `S3_ENDPOINT_URL` | N/A | Optional (for R2/Supabase) | S3-compatible API endpoint URL. |
-| `S3_ACCESS_KEY_ID` | N/A | When using `STORAGE_BACKEND=s3` | Access key for object storage provider. |
-| `S3_SECRET_ACCESS_KEY` | N/A | When using `STORAGE_BACKEND=s3` | Secret key for object storage provider. |
+| `STORAGE_BACKEND` | Optional (`local`) | **Required** (`s3`) | Storage driver (`local` for dev/demo, `s3` required for durable production). |
+| `S3_BUCKET_NAME` | N/A | **Required** (when `STORAGE_BACKEND=s3`) | Destination bucket for durable uploads. |
+| `S3_ENDPOINT_URL` | N/A | Optional (for Cloudflare R2 / Supabase) | S3-compatible API endpoint URL. |
+| `S3_ACCESS_KEY_ID` | N/A | **Required** (when `STORAGE_BACKEND=s3`) | Access key for object storage provider. |
+| `S3_SECRET_ACCESS_KEY` | N/A | **Required** (when `STORAGE_BACKEND=s3`) | Secret key for object storage provider. |
+| `S3_REGION` | N/A | **Required** (`auto` or region) | Object storage region name. |
 | `GROQ_API_KEY` | Optional | Optional | LLM API key for Groq-backed RAG chatbot synthesis. |
 
 ---
