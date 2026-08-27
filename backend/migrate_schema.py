@@ -265,6 +265,204 @@ def _create_orm_tables(url: str) -> None:
         engine.dispose()
 
 
+def _literal_default_sql(col, dialect):
+    """Return this column's default as a dialect-rendered SQL literal, or None.
+
+    Rendering goes through SQLAlchemy's own literal compiler with the column's
+    type attached, so quoting and boolean/numeric spelling are the dialect's
+    problem, not ours — no hand-built string interpolation of values into DDL.
+    """
+    from sqlalchemy import literal
+
+    value = None
+
+    server_default = col.server_default
+    if server_default is not None:
+        arg = getattr(server_default, "arg", None)
+        if isinstance(arg, str):
+            # Already SQL text (e.g. "0"); the legacy path emitted it verbatim.
+            return arg
+        return None
+
+    default = col.default
+    if default is not None and not getattr(default, "is_callable", False):
+        value = getattr(default, "arg", None)
+
+    if not isinstance(value, (int, float, str, bool)):
+        return None
+
+    return literal(value, type_=col.type).compile(
+        dialect=dialect, compile_kwargs={"literal_binds": True}
+    ).string
+
+
+def _backfill_default_sql(col, dialect):
+    """Return SQL usable in `UPDATE ... SET col = <this>`, or None.
+
+    Wider than `_literal_default_sql` on purpose. A DEFAULT clause inside ADD
+    COLUMN has to be a constant — SQLite flatly rejects CURRENT_TIMESTAMP or any
+    expression there — but an UPDATE has no such restriction. So a function
+    server_default (`server_default=func.now()`, used by every `created_at` and
+    by the non-nullable `sessions.opened_at` / `token_revocations.revoked_at`)
+    can still be honoured here even though it cannot ride along in the DDL.
+    """
+    literal_default = _literal_default_sql(col, dialect)
+    if literal_default is not None:
+        return literal_default
+
+    server_default = col.server_default
+    arg = getattr(server_default, "arg", None) if server_default is not None else None
+    if arg is None or isinstance(arg, str):
+        return None
+
+    try:
+        return str(
+            arg.compile(dialect=dialect, compile_kwargs={"literal_binds": True})
+        )
+    except Exception:
+        # An expression this dialect cannot render as standalone SQL; leaving the
+        # column NULL is the non-destructive outcome.
+        return None
+
+
+def _add_column_ddl(table_name: str, col, dialect, preparer) -> str:
+    """Render `ALTER TABLE ... ADD COLUMN` for one column, dialect-correctly.
+
+    The column type is compiled by the dialect itself, so SQLite gets SQLite
+    types and PostgreSQL gets PostgreSQL types without any hand-written mapping.
+
+    Deliberately conservative in two ways:
+
+      * **NOT NULL is never emitted.** Adding a non-nullable column to a table
+        that already holds rows fails on both SQLite and PostgreSQL unless every
+        existing row can be given a value. Leaving it nullable is the
+        non-destructive choice, and it is what the legacy SQLite path already
+        did.
+      * **FOREIGN KEY clauses are omitted**, matching the existing SQLite path
+        (`_add_columns` adds a bare `department_id INTEGER`). SQLite cannot add
+        a column carrying a REFERENCES clause to a populated table at all.
+
+    A DEFAULT clause *is* carried over when the model declares a plain scalar
+    one, because it is what keeps existing rows meaningful. Both dialects
+    backfill every existing row with the default as part of ADD COLUMN, so
+    `is_archived INTEGER DEFAULT 0` lands as 0 on legacy rows rather than NULL —
+    the same end state the legacy SQLite path produced via `DEFAULT 0` plus an
+    `UPDATE ... WHERE is_archived IS NULL`. Without it a column the model calls
+    `nullable=False` would sit full of NULLs and `filter(is_archived == 0)`
+    would silently hide every pre-existing row.
+
+    Two default sources count as scalar: a `server_default` whose `arg` is a
+    literal SQL string, and a Python-side `default` holding a constant. A
+    SQL-function default (`server_default=func.now()`) is *not* emitted here,
+    because SQLite rejects CURRENT_TIMESTAMP — or any expression — as the
+    DEFAULT of an added column. Those columns are handled by the backfill pass
+    in `_sync_missing_columns` instead, where an UPDATE carries no such
+    restriction; see `_backfill_default_sql`.
+    """
+    parts = [preparer.quote(col.name), col.type.compile(dialect=dialect)]
+
+    literal_default = _literal_default_sql(col, dialect)
+    if literal_default is not None:
+        parts.append(f"DEFAULT {literal_default}")
+
+    return f"ALTER TABLE {preparer.quote(table_name)} ADD COLUMN {' '.join(parts)}"
+
+
+def _sync_missing_columns(url: str) -> list[str]:
+    """Add any column declared in models.py that an existing table is missing.
+
+    This is the additive path for databases that already exist. `create_all`
+    only ever creates whole tables that are absent — it never alters a table
+    that is already there — so without this step a PostgreSQL deployment would
+    silently keep an outdated schema after a model change, and reads of the new
+    columns would fail at runtime.
+
+    Dialect-agnostic by construction: the live schema is read through
+    SQLAlchemy's Inspector and the DDL is compiled by the target dialect. Only
+    ADD COLUMN is ever issued — nothing is dropped, renamed or rewritten — so
+    the pass is safe to run repeatedly and preserves every existing row.
+
+    A second pass then repairs NULLs in columns the model declares
+    `nullable=False` but that carry a resolvable default. It covers two cases:
+    a column added by an *earlier* revision of this migration without a DEFAULT
+    (which would leave `filter(is_archived == 0)` matching none of the legacy
+    rows), and a column whose default is a SQL function that ADD COLUMN cannot
+    legally carry on SQLite. It only ever writes over NULL, so no real value is
+    overwritten, and it reports nothing when it changes nothing.
+
+    Returns the list of changes applied — `table.column` for an added column and
+    `table.column [backfill]` for a NULL repair. Empty means the schema was
+    already current, which makes the re-run no-op assertable.
+    """
+    from sqlalchemy import create_engine, inspect, text
+
+    sys.path.insert(0, str(BASE_DIR))
+    import models  # noqa: F401  (registers every table on Base.metadata)
+
+    engine = create_engine(url)
+    added: list[str] = []
+    try:
+        inspector = inspect(engine)
+        live_tables = set(inspector.get_table_names())
+        preparer = engine.dialect.identifier_preparer
+
+        for table in models.Base.metadata.sorted_tables:
+            if table.name not in live_tables:
+                # Absent entirely: create_all already built it with every column.
+                continue
+
+            live_columns = {c["name"]: c for c in inspector.get_columns(table.name)}
+            for col in table.columns:
+                if col.name in live_columns or col.primary_key:
+                    continue
+
+                statement = _add_column_ddl(table.name, col, engine.dialect, preparer)
+                try:
+                    with engine.begin() as conn:
+                        conn.execute(text(statement))
+                except Exception as exc:
+                    raise RuntimeError(
+                        f"Failed to add missing column {table.name}.{col.name}: "
+                        f"{type(exc).__name__}"
+                    ) from exc
+
+                added.append(f"{table.name}.{col.name}")
+                print(f"  + {table.name}.{col.name}")
+
+            for col in table.columns:
+                if col.nullable or col.primary_key:
+                    continue
+
+                live = live_columns.get(col.name)
+                if live is not None and live.get("nullable") is False:
+                    # The database itself forbids NULL here, so there is
+                    # provably nothing to repair; skip the scan.
+                    continue
+
+                literal_default = _backfill_default_sql(col, engine.dialect)
+                if literal_default is None:
+                    continue
+
+                quoted = f"{preparer.quote(table.name)}.{preparer.quote(col.name)}"
+                with engine.begin() as conn:
+                    result = conn.execute(
+                        text(
+                            f"UPDATE {preparer.quote(table.name)} "
+                            f"SET {preparer.quote(col.name)} = {literal_default} "
+                            f"WHERE {preparer.quote(col.name)} IS NULL"
+                        )
+                    )
+                    repaired = result.rowcount or 0
+
+                if repaired:
+                    added.append(f"{table.name}.{col.name} [backfill]")
+                    print(f"  ~ {quoted} backfilled {repaired} NULL row(s)")
+    finally:
+        engine.dispose()
+
+    return added
+
+
 def _sqlite_path_from_url(url: str):
     """Return the file path for a SQLite URL, or None for any other dialect."""
     if not url.startswith("sqlite"):
@@ -307,20 +505,30 @@ def run(url: str) -> None:
     runs `ALTER TABLE users ADD COLUMN ...`, which fails with "no such table:
     users" on an empty database — exactly the state a new deployment starts in.
 
-    On a non-SQLite target (a deployed Postgres instance) `create_all` is the
-    whole migration. The legacy step is skipped because it exists only to
-    upgrade the historical local SQLite file; there is no such history in a
-    freshly provisioned database, and its raw sqlite3 calls would not apply.
+    The legacy SQLite step still runs first on a SQLite target: it owns the
+    backfills (department links, student/lecturer numbers, final grades) and the
+    column defaults that the generic pass below deliberately does not guess at.
+
+    `_sync_missing_columns` then runs for every dialect as the additive
+    catch-all. On SQLite it finds nothing left to do after the legacy step; on
+    PostgreSQL it is the only thing that can add a column to a table that
+    already exists, since `create_all` creates whole tables and never alters
+    one.
     """
     _create_orm_tables(url)
     print("ORM tables ensured.")
 
     sqlite_path = _sqlite_path_from_url(url)
-    if sqlite_path is None:
+    if sqlite_path is not None:
+        migrate(sqlite_path)
+    else:
         print("Non-SQLite target: schema created; legacy SQLite backfill skipped.")
-        return
 
-    migrate(sqlite_path)
+    added = _sync_missing_columns(url)
+    if added:
+        print(f"Additive column sync added {len(added)}: {', '.join(added)}")
+    else:
+        print("Additive column sync: schema already current.")
 
 
 if __name__ == "__main__":

@@ -94,17 +94,29 @@ def test_non_sqlite_target_skips_the_legacy_sqlite_step(tmp_path, monkeypatch):
     """A Postgres URL must not be handed to sqlite3.
 
     The legacy backfill uses raw sqlite3 calls. On a non-SQLite target the
-    migration must stop after create_all rather than attempting them, which
-    previously would have created a stray local file and left the real
-    database empty.
+    migration must not attempt them, which previously would have created a
+    stray local file and left the real database empty.
+
+    The dialect-agnostic additive pass is the opposite case: it must run for
+    *every* dialect, because on PostgreSQL it is the only step that can add a
+    missing column to a table that already exists.
     """
     called = []
+    synced = []
     monkeypatch.setattr(migrate_schema, "migrate", lambda p: called.append(p))
     monkeypatch.setattr(migrate_schema, "_create_orm_tables", lambda url: None)
+    monkeypatch.setattr(
+        migrate_schema, "_sync_missing_columns", lambda url: synced.append(url) or []
+    )
 
     migrate_schema.run("postgresql+psycopg://user@host/db")
     assert called == [], "legacy SQLite migration ran against a Postgres URL"
+    assert synced == ["postgresql+psycopg://user@host/db"], (
+        "additive column sync was skipped on a Postgres target"
+    )
 
-    # A SQLite URL still reaches it.
-    migrate_schema.run(f"sqlite:///{tmp_path / 'x.db'}")
+    # A SQLite URL still reaches the legacy step, and is synced too.
+    sqlite_url = f"sqlite:///{tmp_path / 'x.db'}"
+    migrate_schema.run(sqlite_url)
     assert len(called) == 1
+    assert synced[-1] == sqlite_url
