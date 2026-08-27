@@ -122,6 +122,10 @@ jobs:
           # which CI does not run. Skip the ~150MB Chromium download.
           PUPPETEER_SKIP_DOWNLOAD: "true"
         run: npm ci
+      - name: Run unit tests
+        env:
+          CI: "true"
+        run: npm test -- --watchAll=false
       - name: Production build
         env:
           CI: "true"
